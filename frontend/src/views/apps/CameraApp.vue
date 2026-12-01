@@ -408,11 +408,10 @@ function onMessage(event: MessageEvent): void {
       recordingTimer = undefined
     }
   } else if (message.type === 'camera:recordError') {
-    showCameraNotice(
-      phone.t(
-        `Apps.camera.errors.${mediaErrorKey(String(message.data?.error ?? ''))}`,
-      ),
-    )
+    const error = String(message.data?.error ?? '')
+    const errorKey =
+      error === 'microphone_unavailable' ? error : mediaErrorKey(error)
+    showCameraNotice(phone.t(`Apps.camera.errors.${errorKey}`))
   } else if (message.type === 'media:uploadResult') {
     const result = message.data as UploadResult
     if (!result?.correlationId) return
