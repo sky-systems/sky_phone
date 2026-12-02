@@ -94,10 +94,12 @@ export const useCompaniesStore = defineStore('companies', {
     workContextLoading: false,
     workQueue: [] as CompanyRequestSummary[],
     workQueueFilter: 'new' as CompanyWorkFilter,
+    workQueueAppendError: '',
     workQueueError: '',
     workQueueLoading: false,
     workQueueLoadingMore: false,
     workQueueNextCursor: null as string | null,
+    workQueueRequestGeneration: 0,
     workUnreadCount: 0,
   }),
   getters: {
@@ -361,12 +363,25 @@ export const useCompaniesStore = defineStore('companies', {
       filter: CompanyWorkFilter,
       append = false,
     ): Promise<boolean> {
-      if (append && (!this.workQueueNextCursor || this.workQueueLoadingMore)) {
+      if (
+        append &&
+        (this.workQueueLoading ||
+          this.workQueueLoadingMore ||
+          !this.workQueueNextCursor ||
+          filter !== this.workQueueFilter)
+      ) {
         return false
       }
       if (append) this.workQueueLoadingMore = true
-      else this.workQueueLoading = true
-      this.workQueueFilter = filter
+      else {
+        this.workQueueRequestGeneration += 1
+        this.workQueueLoading = true
+        this.workQueueLoadingMore = false
+        this.workQueueAppendError = ''
+        this.workQueueError = ''
+        this.workQueueFilter = filter
+      }
+      const requestGeneration = this.workQueueRequestGeneration
       const response = await nuiCall<CompanyWorkQueuePage>(
         'companies:work-queue',
         {
@@ -374,20 +389,24 @@ export const useCompaniesStore = defineStore('companies', {
           filter,
         },
       )
-      this.workQueueLoading = false
-      this.workQueueLoadingMore = false
+      if (requestGeneration !== this.workQueueRequestGeneration) return false
+      if (append) this.workQueueLoadingMore = false
+      else this.workQueueLoading = false
       if (!response.success || !response.data) {
-        this.workQueueError = response.error ?? 'request_failed'
-        if (!append) {
-          this.workQueue = []
-          this.workQueueNextCursor = null
+        if (append) {
+          this.workQueueAppendError = response.error ?? 'request_failed'
+          return false
         }
+        this.workQueueError = response.error ?? 'request_failed'
+        this.workQueue = []
+        this.workQueueNextCursor = null
         return false
       }
       this.workQueue = append
         ? mergeById(this.workQueue, response.data.requests)
         : response.data.requests
       this.workQueueNextCursor = response.data.nextCursor
+      this.workQueueAppendError = ''
       this.workQueueError = ''
       return true
     },
