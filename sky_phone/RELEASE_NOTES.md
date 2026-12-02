@@ -1,3 +1,36 @@
+# Sky Phone 1.6.3
+
+> [!WARNING]
+> **For server installation, download [sky_phone-1.6.3.zip](https://github.com/sky-systems/sky_phone/releases/download/1.6.3/sky_phone-1.6.3.zip) under Assets.**
+> GitHub's source archives require a separate frontend build.
+
+## Changes
+
+- Restore the Companies inbox so employees can filter, claim and reply to service requests and service-line messages. Company settings now open in a separate Workspace screen.
+- Deliver company request notifications to eligible employees with a carried phone, including when their phone is closed or locked. Customer replies on unassigned requests notify eligible employees.
+- When the Camera app cannot access the microphone at the start of a video, it explains how to allow microphone access or mute it before recording.
+
+## Update from 1.6.2
+
+For older installations, follow the intervening update instructions below first.
+
+1. Schedule maintenance. Stop resources that use Sky Phone, then stop `sky_phone`. Back up the installed `sky_phone` folder.
+2. Extract **sky_phone-1.6.3.zip**. Replace the complete `source/` directory and copy `fxmanifest.lua`, `RELEASE_NOTES.md` and `SOURCE.txt` into your installed `sky_phone` folder.
+3. Update `config/locales/de.lua`, `config/locales/en.lua` and `config/locales/es.lua` from the ZIP. If you customized them, copy `directory.categories`, `work.settingsTitle` and `work.queue` from `Nui.Apps.companies` in the matching bundled file into the same sections of your file.
+4. Run `refresh` in the server console, start `sky_phone` and restart the resources that use it in their usual order.
+5. Send a request to a configured company and check that an eligible employee can open it in **Companies**, claim it and reply. In **Camera** → **Video**, tap the mic icon until it is crossed out, then record a short clip and check that it appears in **Photos**.
+
+## Changed shipped files
+
+- `fxmanifest.lua`, `RELEASE_NOTES.md` and `SOURCE.txt`
+- `config/locales/{de,en,es}.lua`
+- `source/server/companies.lua`
+- `source/html/` with the rebuilt phone UI
+
+[All changes since 1.6.2](https://github.com/sky-systems/sky_phone/compare/1.6.2...1.6.3)
+
+---
+
 # Sky Phone 1.6.2
 
 > [!WARNING]
