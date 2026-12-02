@@ -5119,6 +5119,7 @@ const companyProfiles = [
   },
 ]
 
+const customerOwnedCompanyRequests = new WeakSet()
 let companyRequestSequence = 4
 let companyRequests = [
   {
@@ -5302,6 +5303,52 @@ function companyRequestSummary(request) {
     ...summary
   } = request
   return summary
+}
+
+function companyRequestDetail(request, scenario) {
+  const companyAudience =
+    !customerOwnedCompanyRequests.has(request) &&
+    ['companies-employee', 'companies-manager'].includes(scenario)
+  const manager = scenario === 'companies-manager'
+  const active = !['completed', 'cancelled'].includes(request.status)
+  const handler =
+    companyAudience && (manager || request.assignedLabel === 'you')
+  const transitions = {
+    new: ['cancelled'],
+    assigned: ['in_progress', 'cancelled'],
+    in_progress: ['waiting_customer', 'completed', 'cancelled'],
+    waiting_customer: ['in_progress', 'cancelled'],
+  }
+  return {
+    ...request,
+    actions: companyAudience
+      ? {
+          allowedStatuses: handler ? (transitions[request.status] ?? []) : [],
+          canAssign: active && manager,
+          canCall: active,
+          canCancel: active && handler,
+          canClaim: request.status === 'new' && !request.assignedLabel,
+          canReply: active && handler,
+        }
+      : {
+          ...request.actions,
+          allowedStatuses: [],
+          canAssign: false,
+          canCancel: active,
+          canClaim: false,
+          canReply: active,
+        },
+    messages: request.messages.map((message) => {
+      const isMine =
+        message.author === (companyAudience ? 'company' : 'customer') &&
+        message.authorLabel === 'you'
+      return {
+        ...message,
+        isMine,
+        authorLabel: isMine ? 'you' : message.author,
+      }
+    }),
+  }
 }
 
 function companyWorkContext(testScenario = '') {
@@ -7359,7 +7406,10 @@ app.post('/api/:endpoint', (request, response) => {
     if (item) item.unreadCount = 0
     response.json(
       item
-        ? { success: true, data: { request: item } }
+        ? {
+            success: true,
+            data: { request: companyRequestDetail(item, testScenario) },
+          }
         : { success: false, error: 'request_not_found' },
     )
     return
@@ -7453,7 +7503,11 @@ app.post('/api/:endpoint', (request, response) => {
       updatedAt: now,
     }
     companyRequests.unshift(item)
-    response.json({ success: true, data: { request: item } })
+    customerOwnedCompanyRequests.add(item)
+    response.json({
+      success: true,
+      data: { request: companyRequestDetail(item, '') },
+    })
     return
   }
   if (
@@ -7495,14 +7549,32 @@ app.post('/api/:endpoint', (request, response) => {
       })
     }
     if (endpoint === 'companies:send-message') {
-      item.messages.push({
-        author: 'customer',
+      const message = {
+        author:
+          !customerOwnedCompanyRequests.has(item) &&
+          ['companies-employee', 'companies-manager'].includes(testScenario)
+            ? 'company'
+            : 'customer',
         authorLabel: 'you',
         body: String(request.body.body ?? ''),
         createdAt: now,
         id: `company-message-${Date.now()}`,
         isMine: true,
-      })
+      }
+      item.messages.push(message)
+      if (item.channel === 'service_line') {
+        const fromCompany = message.author === 'company'
+        smsMessages.push({
+          body: message.body,
+          created_at: now,
+          direction: fromCompany ? 'received' : 'sent',
+          id: message.id,
+          message_type: 'text',
+          read_at: null,
+          recipient_number: fromCompany ? '5551234567' : item.phoneNumber,
+          sender_number: fromCompany ? item.phoneNumber : '5551234567',
+        })
+      }
     }
     if (endpoint === 'companies:claim-request') {
       item.assignedLabel = 'you'
@@ -7553,7 +7625,7 @@ app.post('/api/:endpoint', (request, response) => {
       success: true,
       data: {
         context: companyWorkContext(testScenario),
-        request: item,
+        request: companyRequestDetail(item, testScenario),
       },
     })
     return
@@ -12349,6 +12421,18 @@ app.post('/api/:endpoint', (request, response) => {
     const body = String(request.body.body ?? '').trim()
     const phoneNumber = String(request.body.phoneNumber ?? '')
     const messageType = request.body.messageType ?? 'text'
+    const company = companyProfiles.find(
+      (item) => item.phoneNumber === phoneNumber,
+    )
+    if (company && (!company.canMessage || messageType !== 'text')) {
+      response.json({
+        success: false,
+        error: company.canMessage
+          ? 'service_line_text_only'
+          : 'messaging_unavailable',
+      })
+      return
+    }
     const isAttachment = ['image', 'gif', 'video'].includes(messageType)
     const selectedContact =
       messageType === 'contact'
@@ -12429,6 +12513,58 @@ app.post('/api/:endpoint', (request, response) => {
       share: messageType === 'share' ? request.body.sharePayload : null,
     }
     smsMessages.push(message)
+    if (company) {
+      const now = new Date().toISOString()
+      let companyRequest = companyRequests.find(
+        (item) =>
+          item.companyId === company.id &&
+          item.channel === 'service_line' &&
+          !['completed', 'cancelled'].includes(item.status),
+      )
+      if (!companyRequest) {
+        companyRequest = {
+          actions: {},
+          assignedLabel: null,
+          channel: 'service_line',
+          companyId: company.id,
+          companyLogoUrl: company.logoUrl,
+          companyName: company.name,
+          createdAt: now,
+          description: body,
+          events: [
+            {
+              createdAt: now,
+              id: `company-event-${Date.now()}`,
+              status: 'new',
+              type: 'created',
+            },
+          ],
+          id: `company-request-${companyRequestSequence++}`,
+          media: [],
+          messages: [],
+          phoneNumber,
+          revision: 0,
+          serviceId: null,
+          serviceName: null,
+          status: 'new',
+          subject: '5551234567',
+          unreadCount: 0,
+          updatedAt: now,
+        }
+        companyRequests.unshift(companyRequest)
+      }
+      companyRequest.messages.push({
+        author: 'customer',
+        authorLabel: 'you',
+        body,
+        createdAt: now,
+        id: message.id,
+        isMine: true,
+      })
+      companyRequest.revision += 1
+      companyRequest.unreadCount += 1
+      companyRequest.updatedAt = now
+    }
     const { media_payload, ...publicMessage } = message
     response.json({ success: true, data: publicMessage })
     return

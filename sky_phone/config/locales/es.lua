@@ -3088,7 +3088,7 @@ Locales["es"] = {
                 },
                 directory = {
                     searchPlaceholder = "Buscar empresas o servicios",
-                    categories = "Categorías de empresa",
+                    categories = "Categorías",
                     allCategories = "Todos",
                     allCompanies = "Todas las empresas",
                     availableNow = "Disponible ahora",
@@ -3196,6 +3196,7 @@ Locales["es"] = {
                     notAuthorized = "No hay espacio de la empresa",
                     notAuthorizedBody = "Tu cargo actual no está conectado a una empresa configurada.",
                     workspace = "Espacio de la empresa",
+                    settingsTitle = "Área de trabajo",
                     publicAvailability = "Disponibilidad pública",
                     takeCalls = "Atender llamadas de la empresa",
                     takeCallsBody = "Envía las nuevas llamadas de la línea de servicio a este teléfono.",
@@ -3214,7 +3215,7 @@ Locales["es"] = {
                         waiting = "Esperando",
                         completedToday = "Completadas hoy",
                     },
-                    queue = "Cola de solicitudes",
+                    queue = "Bandeja de entrada",
                     filters = {
                         new = "Nuevo",
                         assigned = "Mío",

@@ -4,13 +4,12 @@ import {
   SkyActionButton,
   SkyActionGroup,
   SkyBadge,
-  SkyBlock,
   SkyBlockTitle,
   SkyButton,
   SkyCard,
-  SkyChip,
   SkyDialog,
   SkyDialogButton,
+  SkyDropdown,
   SkyEmptyState,
   SkySurface,
   SkyIcon,
@@ -34,7 +33,6 @@ import {
   SkyNavbar,
   SkyPillNavigation,
   SkyScrollArea,
-  SkyScrollRail,
   SkySection,
   SkySheet,
   SkyNotification,
@@ -46,6 +44,7 @@ import {
   BriefcaseBusiness,
   Building2,
   Check,
+  ChevronDown,
   CircleAlert,
   ClipboardList,
   Clock3,
@@ -79,6 +78,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import CompanyRequestRow from '@/components/CompanyRequestRow.vue'
 import { useCallsStore } from '@/stores/calls'
 import { useCompaniesStore } from '@/stores/companies'
 import { useEasyShareStore } from '@/stores/easyshare'
@@ -94,16 +94,16 @@ import type {
   CompanyRequestEvent,
   CompanyRequestList,
   CompanyRequestStatus,
-  CompanyRequestSummary,
   CompanyService,
   CompanySummary,
+  CompanyWorkFilter,
 } from '@/types/companies'
 import type { PhoneMedia } from '@/types/media'
 import { handleEnterAction } from '@/utils/keyboard'
 import { nuiCall } from '@/utils/nui'
 
 type CompaniesTab = 'directory' | 'requests' | 'work'
-type CompaniesScreen = 'company' | 'manager' | 'request' | 'root'
+type CompaniesScreen = 'company' | 'manager' | 'request' | 'root' | 'workspace'
 type RequestOrigin = 'customer' | 'work'
 
 type RequestMediaContext = {
@@ -142,6 +142,8 @@ const requestOrigin = ref<RequestOrigin>('customer')
 const search = ref('')
 const selectedCategory = ref<string | null>(null)
 const requestList = ref<CompanyRequestList>('open')
+const filterMenu = ref<'category' | 'work' | null>(null)
+const filterMenuTarget = ref<HTMLElement | null>(null)
 const requestSheetOpened = ref(false)
 const requestSheetContent = ref<HTMLElement | null>(null)
 const requestServiceId = ref('')
@@ -218,7 +220,11 @@ const canDialServiceLine = computed(
 const requestDockVisible = computed(() => {
   const actions = companies.request?.actions
   return Boolean(
-    actions && (actions.canCall || actions.canCancel || actions.canReply),
+    actions &&
+      (actions.canCall ||
+        actions.canCancel ||
+        actions.canClaim ||
+        actions.canReply),
   )
 })
 const navbarTitle = computed(() => {
@@ -226,16 +232,38 @@ const navbarTitle = computed(() => {
   if (screen.value === 'request') {
     return companies.request?.subject ?? phone.t('Apps.companies.request')
   }
+  if (screen.value === 'workspace')
+    return phone.t('Apps.companies.work.settingsTitle')
   if (screen.value === 'manager') {
     return phone.t('Apps.companies.manager.title')
   }
-  return phone.t('Apps.companies.name')
+  return phone.t(
+    activeTab.value === 'directory'
+      ? 'Apps.companies.name'
+      : activeTab.value === 'requests'
+        ? 'Apps.companies.tabs.requests'
+        : 'Apps.companies.work.queue',
+  )
 })
 const availabilityValues: CompanyAvailability[] = [
   'available',
   'busy',
   'closed',
 ]
+const workFilters: CompanyWorkFilter[] = [
+  'new',
+  'assigned',
+  'in_progress',
+  'waiting_customer',
+  'completed',
+]
+const workFilterOptions = computed(() =>
+  workFilters.map((value) => ({
+    checked: companies.workQueueFilter === value,
+    id: value,
+    label: phone.t(`Apps.companies.work.filters.${value}`),
+  })),
+)
 const weekdayKeys = [
   'monday',
   'tuesday',
@@ -352,15 +380,6 @@ function companyInitials(company: CompanySummary): string {
   return company.name.trim().charAt(0).toUpperCase()
 }
 
-function companySubtitle(company: CompanySummary): string {
-  return [
-    company.location?.district,
-    company.serviceSummary || company.description,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 function categoryLabel(categoryId: string, fallback: string): string {
   const key = `Apps.companies.categories.${categoryId}`
   const translated = phone.t(key)
@@ -371,13 +390,6 @@ function statusClass(
   status: CompanyAvailability | CompanyRequestStatus,
 ): string {
   return `is-${status.replace('_', '-')}`
-}
-
-function requestSubtitle(request: CompanyRequestSummary): string {
-  const parts = [request.serviceName, relativeTime(request.updatedAt)].filter(
-    Boolean,
-  )
-  return parts.join(' · ')
 }
 
 function messageAuthorLabel(value: 'company' | 'customer' | 'you'): string {
@@ -418,10 +430,6 @@ function queueDirectoryLoad(): void {
   )
 }
 
-function selectCategory(categoryId: string | null): void {
-  selectedCategory.value = categoryId
-}
-
 async function selectTab(tab: CompaniesTab): Promise<void> {
   activeTab.value = tab
   screen.value = 'root'
@@ -429,7 +437,37 @@ async function selectTab(tab: CompaniesTab): Promise<void> {
     await companies.loadCompanies(directoryFilters.value)
   }
   if (tab === 'requests') await companies.loadMyRequests(requestList.value)
-  if (tab === 'work') await companies.loadWorkContext()
+  if (tab === 'work') {
+    const loaded = await companies.loadWorkContext()
+    if (loaded && companies.workContext?.authorized) {
+      await companies.loadWorkQueue(companies.workQueueFilter)
+    }
+  }
+}
+
+const categoryFilterOptions = computed(() => [
+  {
+    id: 'all',
+    label: phone.t('Apps.companies.directory.allCategories'),
+    checked: selectedCategory.value === null,
+  },
+  ...companies.categories.map((category) => ({
+    id: category.id,
+    label: categoryLabel(category.id, category.name),
+    checked: selectedCategory.value === category.id,
+  })),
+])
+
+function openFilterMenu(event: MouseEvent, menu: 'category' | 'work'): void {
+  filterMenuTarget.value = event.currentTarget as HTMLElement
+  filterMenu.value = menu
+}
+
+function selectFilterMenuItem(id: string): void {
+  if (filterMenu.value === 'category')
+    selectedCategory.value = id === 'all' ? null : id
+  else void companies.loadWorkQueue(id as CompanyWorkFilter)
+  filterMenu.value = null
 }
 
 async function openCompany(companyId: string): Promise<void> {
@@ -445,6 +483,7 @@ async function openRequest(
   origin: RequestOrigin,
 ): Promise<void> {
   requestOrigin.value = origin
+  threadDraft.value = ''
   companies.resetRequest()
   screen.value = 'request'
   if (!(await companies.loadRequest(requestId))) {
@@ -452,16 +491,19 @@ async function openRequest(
   }
 }
 
-function goBack(): void {
+async function goBack(): Promise<void> {
   if (screen.value === 'manager') {
+    screen.value = 'workspace'
+    return
+  }
+  if (screen.value === 'workspace') {
     screen.value = 'root'
     activeTab.value = 'work'
     return
   }
   if (screen.value === 'request') {
     companies.resetRequest()
-    screen.value = 'root'
-    activeTab.value = requestOrigin.value === 'work' ? 'work' : 'requests'
+    await selectTab(requestOrigin.value === 'work' ? 'work' : 'requests')
     return
   }
   screen.value = 'root'
@@ -1072,29 +1114,20 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <SkyScrollRail
-        class="companies-chip-row"
-        :label="phone.t('Apps.companies.directory.categories')"
-      >
-        <SkyChip
-          component="button"
-          type="button"
-          :selected="selectedCategory === null"
-          @click="selectCategory(null)"
+      <div class="company-section-heading directory-filter-heading">
+        <span>{{ phone.t('Apps.companies.directory.categories') }}</span>
+        <SkyButton
+          class="company-filter-button"
+          outline
+          aria-haspopup="menu"
+          :aria-label="phone.t('Apps.companies.directory.categories')"
+          :aria-expanded="filterMenu === 'category'"
+          @click="openFilterMenu($event, 'category')"
         >
-          {{ phone.t('Apps.companies.directory.allCategories') }}
-        </SkyChip>
-        <SkyChip
-          v-for="category in companies.categories"
-          :key="category.id"
-          component="button"
-          type="button"
-          :selected="selectedCategory === category.id"
-          @click="selectCategory(category.id)"
-        >
-          {{ categoryLabel(category.id, category.name) }}
-        </SkyChip>
-      </SkyScrollRail>
+          {{ categoryFilterOptions.find((item) => item.checked)?.label }}
+          <ChevronDown :size="16" aria-hidden="true" />
+        </SkyButton>
+      </div>
 
       <SkyEmptyState
         v-if="companies.directoryLoading"
@@ -1152,7 +1185,7 @@ onBeforeUnmount(() => {
             link-component="button"
             :link-props="{ type: 'button' }"
             :title="company.name"
-            :subtitle="companySubtitle(company)"
+            :subtitle="company.serviceSummary || company.description"
             @click="openCompany(company.id)"
           >
             <template #media>
@@ -1165,15 +1198,15 @@ onBeforeUnmount(() => {
                 <span v-else>{{ companyInitials(company) }}</span>
               </span>
             </template>
-            <template #after>
-              <span class="company-row-after">
-                <SkyBadge :class="statusClass(company.availability)">
-                  {{
-                    phone.t(
-                      `Apps.companies.availability.${company.availability}`,
-                    )
-                  }}
-                </SkyBadge>
+            <template #header>
+              <span class="company-directory-meta">
+                <span>{{
+                  company.location?.district ??
+                  categoryLabel(company.categoryId, company.categoryName)
+                }}</span>
+                <SkyBadge :class="statusClass(company.availability)">{{
+                  phone.t(`Apps.companies.availability.${company.availability}`)
+                }}</SkyBadge>
               </span>
             </template>
           </SkyListItem>
@@ -1258,33 +1291,14 @@ onBeforeUnmount(() => {
         </template>
       </SkyEmptyState>
       <SkyListCard v-else class="company-request-list">
-        <SkyListItem
+        <CompanyRequestRow
           v-for="item in companies.myRequests"
           :key="item.id"
-          link
-          link-component="button"
-          :link-props="{ type: 'button' }"
-          :title="item.subject"
-          :subtitle="requestSubtitle(item)"
-          :header="item.companyName"
+          :request="item"
+          audience="customer"
+          :updated-label="relativeTime(item.updatedAt)"
           @click="openRequest(item.id, 'customer')"
-        >
-          <template #media>
-            <span class="company-request-icon"
-              ><ClipboardList :size="19"
-            /></span>
-          </template>
-          <template #after>
-            <span class="request-row-after">
-              <SkyBadge v-if="item.unreadCount" class="is-unread">{{
-                item.unreadCount
-              }}</SkyBadge>
-              <SkyBadge :class="statusClass(item.status)">
-                {{ phone.t(`Apps.companies.requestStatuses.${item.status}`) }}
-              </SkyBadge>
-            </span>
-          </template>
-        </SkyListItem>
+        />
       </SkyListCard>
       <SkyInfiniteLoader
         v-if="
@@ -1336,8 +1350,8 @@ onBeforeUnmount(() => {
         <template #icon><BriefcaseBusiness :size="38" /></template>
       </SkyEmptyState>
       <template v-else-if="companies.workContext && workCompany">
-        <SkyCard class="work-identity-card">
-          <span class="company-logo company-logo--large">
+        <div class="work-identity">
+          <span class="company-logo">
             <img
               v-if="workCompany.logoUrl"
               :src="workCompany.logoUrl"
@@ -1345,20 +1359,124 @@ onBeforeUnmount(() => {
             />
             <span v-else>{{ companyInitials(workCompany) }}</span>
           </span>
-          <span>
-            <small>{{ phone.t('Apps.companies.work.workspace') }}</small>
+          <div class="work-identity__text">
             <strong>{{ workCompany.name }}</strong>
-            <span>{{
-              phone.t(`Apps.companies.roles.${companies.workContext.role}`)
-            }}</span>
-          </span>
-          <SkyBadge :class="statusClass(workCompany.availability)">
-            {{
-              phone.t(`Apps.companies.availability.${workCompany.availability}`)
-            }}
-          </SkyBadge>
-        </SkyCard>
+            <span
+              >{{
+                phone.t(`Apps.companies.roles.${companies.workContext.role}`)
+              }}
+              ·
+              {{
+                phone.t(
+                  `Apps.companies.availability.${workCompany.availability}`,
+                )
+              }}</span
+            >
+          </div>
+          <SkyButton
+            class="work-settings-button"
+            outline
+            :aria-label="phone.t('Apps.companies.work.settingsTitle')"
+            @click="screen = 'workspace'"
+            ><Settings2 :size="20" aria-hidden="true"
+          /></SkyButton>
+        </div>
 
+        <section
+          class="work-inbox"
+          :aria-label="phone.t('Apps.companies.work.queue')"
+        >
+          <div class="company-section-heading">
+            <h2>{{ phone.t('Apps.companies.work.queue') }}</h2>
+            <SkyButton
+              class="company-filter-button"
+              outline
+              aria-haspopup="menu"
+              :aria-expanded="filterMenu === 'work'"
+              :aria-label="phone.t('Apps.companies.work.queue')"
+              @click="openFilterMenu($event, 'work')"
+            >
+              {{
+                phone.t(
+                  `Apps.companies.work.filters.${companies.workQueueFilter}`,
+                )
+              }}
+              <ChevronDown :size="16" aria-hidden="true" />
+            </SkyButton>
+          </div>
+          <SkyEmptyState
+            v-if="companies.workQueueLoading"
+            compact
+            :title="phone.t('Apps.companies.loading.requests')"
+          >
+            <template #icon><SkySpinner /></template>
+          </SkyEmptyState>
+          <SkyEmptyState
+            v-else-if="companies.workQueueError"
+            compact
+            tone="danger"
+            :title="phone.t('Apps.companies.states.requestsError')"
+            :body="errorText(companies.workQueueError)"
+          >
+            <template #icon><CircleAlert :size="28" /></template>
+            <template #actions>
+              <SkyButton
+                rounded
+                @click="companies.loadWorkQueue(companies.workQueueFilter)"
+              >
+                {{ phone.t('Apps.companies.tryAgain') }}
+              </SkyButton>
+            </template>
+          </SkyEmptyState>
+          <SkyEmptyState
+            v-else-if="!companies.workQueue.length"
+            compact
+            :title="phone.t('Apps.companies.work.emptyQueue')"
+            :body="phone.t('Apps.companies.work.emptyQueueBody')"
+          >
+            <template #icon><ClipboardList :size="28" /></template>
+          </SkyEmptyState>
+          <SkyListCard v-else class="company-request-list">
+            <CompanyRequestRow
+              v-for="item in companies.workQueue"
+              :key="item.id"
+              :request="item"
+              audience="work"
+              :updated-label="relativeTime(item.updatedAt)"
+              @click="openRequest(item.id, 'work')"
+            />
+          </SkyListCard>
+          <SkyInfiniteLoader
+            v-if="
+              !companies.workQueueLoading &&
+              !companies.workQueueError &&
+              companies.workQueue.length
+            "
+            :has-more="Boolean(companies.workQueueNextCursor)"
+            :loading="companies.workQueueLoadingMore"
+            :error="companies.workQueueAppendError"
+            :load-key="companies.workQueueNextCursor"
+            :loading-label="phone.t('Apps.companies.loading.requests')"
+            :retry-label="phone.t('Apps.companies.tryAgain')"
+            @load="companies.loadWorkQueue(companies.workQueueFilter, true)"
+            @retry="companies.loadWorkQueue(companies.workQueueFilter, true)"
+          />
+        </section>
+      </template>
+    </SkyScrollArea>
+
+    <SkyScrollArea
+      v-else-if="screen === 'workspace'"
+      padded
+      class="companies-content workspace-settings"
+    >
+      <template v-if="companies.workContext?.authorized && workCompany">
+        <div class="workspace-heading">
+          <h2>{{ workCompany.name }}</h2>
+          <p>
+            {{ phone.t(`Apps.companies.roles.${companies.workContext.role}`) }}
+          </p>
+        </div>
         <section class="work-control-card">
           <SkyBlockTitle>{{
             phone.t('Apps.companies.work.publicAvailability')
@@ -1480,6 +1598,11 @@ onBeforeUnmount(() => {
           </SkySurface>
         </div>
       </template>
+      <SkyEmptyState
+        v-else
+        :title="phone.t('Apps.companies.work.notAuthorized')"
+        :body="phone.t('Apps.companies.work.notAuthorizedBody')"
+      />
     </SkyScrollArea>
 
     <SkyScrollArea
@@ -1508,53 +1631,91 @@ onBeforeUnmount(() => {
       </SkyEmptyState>
       <template v-else>
         <div
+          v-if="activeCompany.coverUrl"
           class="company-cover"
-          :style="
-            activeCompany.coverUrl
-              ? { backgroundImage: `url(${activeCompany.coverUrl})` }
-              : undefined
-          "
-        >
-          <span class="company-logo company-logo--hero">
-            <img
-              v-if="activeCompany.logoUrl"
-              :src="activeCompany.logoUrl"
-              :alt="activeCompany.name"
-            />
-            <span v-else>{{ companyInitials(activeCompany) }}</span>
-          </span>
-        </div>
-        <SkyBlock class="company-profile-heading">
-          <span class="company-profile-heading__eyebrow">
-            {{
-              categoryLabel(
-                activeCompany.categoryId,
-                activeCompany.categoryName,
-              )
-            }}
-            <BadgeCheck
-              v-if="activeCompany.verified"
-              :size="15"
-              :aria-label="phone.t('Apps.companies.verified')"
-            />
-          </span>
-          <h1>{{ activeCompany.name }}</h1>
-          <SkyBadge :class="statusClass(activeCompany.availability)">
-            {{
+          :style="{ backgroundImage: `url(${activeCompany.coverUrl})` }"
+        ></div>
+        <div class="company-profile-heading">
+          <div class="company-profile-identity">
+            <span class="company-logo company-logo--profile"
+              ><img
+                v-if="activeCompany.logoUrl"
+                :src="activeCompany.logoUrl"
+                :alt="activeCompany.name"
+              /><span v-else>{{ companyInitials(activeCompany) }}</span></span
+            >
+            <div>
+              <h2>
+                <span>{{ activeCompany.name }}</span
+                ><BadgeCheck
+                  v-if="activeCompany.verified"
+                  :size="20"
+                  :aria-label="phone.t('Apps.companies.verified')"
+                />
+              </h2>
+              <span>{{
+                categoryLabel(
+                  activeCompany.categoryId,
+                  activeCompany.categoryName,
+                )
+              }}</span>
+            </div>
+          </div>
+          <div class="company-profile-status">
+            <SkyBadge :class="statusClass(activeCompany.availability)">{{
               phone.t(
                 `Apps.companies.availability.${activeCompany.availability}`,
               )
-            }}
-          </SkyBadge>
-          <small>
-            {{
+            }}</SkyBadge
+            ><span>{{
               phone.t('Apps.companies.profile.updated', {
                 time: relativeTime(activeCompany.availabilityUpdatedAt),
               })
-            }}
-          </small>
+            }}</span>
+          </div>
           <p>{{ activeCompany.description }}</p>
-        </SkyBlock>
+        </div>
+
+        <SkySurface :highlight="false" class="company-profile-actions">
+          <SkyButton
+            rounded
+            :disabled="!activeCompany.canMessage || !activeCompany.phoneNumber"
+            @click="messageCompany(activeCompany)"
+          >
+            <MessageCircle :size="17" />{{
+              phone.t('Apps.companies.profile.message')
+            }}
+          </SkyButton>
+          <SkyButton
+            outline
+            rounded
+            :disabled="!activeCompany.acceptsRequests"
+            @click="openRequestComposer(activeCompany)"
+          >
+            <ClipboardList :size="17" />{{
+              phone.t('Apps.companies.profile.request')
+            }}
+          </SkyButton>
+          <SkyButton
+            outline
+            rounded
+            :disabled="!activeCompany.canCall || !activeCompany.phoneNumber"
+            @click="callNumber(activeCompany.phoneNumber)"
+          >
+            <Phone :size="17" />{{ phone.t('Apps.companies.profile.call') }}
+          </SkyButton>
+          <SkyButton
+            rounded
+            outline
+            :disabled="!activeCompany.location"
+            @click="setRoute(activeCompany)"
+          >
+            <MapPin :size="17" />{{ phone.t('Apps.companies.profile.route') }}
+          </SkyButton>
+          <SkyButton rounded outline @click="shareCompany(activeCompany)">
+            <Share2 :size="17" />{{ phone.t('Apps.easyShare.share') }}
+          </SkyButton>
+        </SkySurface>
 
         <SkyCard v-if="activeCompany.announcement" class="company-announcement">
           <Megaphone :size="20" />
@@ -1625,46 +1786,6 @@ onBeforeUnmount(() => {
             :title="phone.t('Apps.companies.profile.noServices')"
           />
         </SkyList>
-
-        <SkySurface :highlight="false" class="company-profile-actions">
-          <SkyButton
-            rounded
-            :disabled="!activeCompany.canCall || !activeCompany.phoneNumber"
-            @click="callNumber(activeCompany.phoneNumber)"
-          >
-            <Phone :size="17" />{{ phone.t('Apps.companies.profile.call') }}
-          </SkyButton>
-          <SkyButton
-            rounded
-            outline
-            :disabled="!activeCompany.canMessage || !activeCompany.phoneNumber"
-            @click="messageCompany(activeCompany)"
-          >
-            <MessageCircle :size="17" />{{
-              phone.t('Apps.companies.profile.message')
-            }}
-          </SkyButton>
-          <SkyButton
-            rounded
-            outline
-            :disabled="!activeCompany.location"
-            @click="setRoute(activeCompany)"
-          >
-            <MapPin :size="17" />{{ phone.t('Apps.companies.profile.route') }}
-          </SkyButton>
-          <SkyButton
-            rounded
-            :disabled="!activeCompany.acceptsRequests"
-            @click="openRequestComposer(activeCompany)"
-          >
-            <ClipboardList :size="17" />{{
-              phone.t('Apps.companies.profile.request')
-            }}
-          </SkyButton>
-          <SkyButton rounded outline @click="shareCompany(activeCompany)">
-            <Share2 :size="17" />{{ phone.t('Apps.easyShare.share') }}
-          </SkyButton>
-        </SkySurface>
       </template>
     </SkyScrollArea>
 
@@ -1703,7 +1824,16 @@ onBeforeUnmount(() => {
                   )
                 }}
               </SkyBadge>
-              <p>{{ companies.request.description }}</p>
+              <p
+                v-if="
+                  !companies.request.messages.some(
+                    (message) =>
+                      message.body === companies.request!.description,
+                  )
+                "
+              >
+                {{ companies.request.description }}
+              </p>
               <span class="request-summary-card__meta">
                 {{
                   companies.request.serviceName ??
@@ -1729,18 +1859,21 @@ onBeforeUnmount(() => {
               />
             </div>
 
-            <SkyBlockTitle>{{
-              phone.t('Apps.companies.requests.timeline')
-            }}</SkyBlockTitle>
-            <div class="request-timeline">
-              <div v-for="event in companies.request.events" :key="event.id">
-                <span><Check :size="12" /></span>
-                <p>
-                  <strong>{{ eventLabel(event) }}</strong>
-                  <small>{{ formatDate(event.createdAt) }}</small>
-                </p>
+            <details class="request-history">
+              <summary>
+                {{ phone.t('Apps.companies.requests.timeline')
+                }}<ChevronDown :size="16" aria-hidden="true" />
+              </summary>
+              <div class="request-timeline">
+                <div v-for="event in companies.request.events" :key="event.id">
+                  <span><Check :size="12" /></span>
+                  <p>
+                    <strong>{{ eventLabel(event) }}</strong>
+                    <small>{{ formatDate(event.createdAt) }}</small>
+                  </p>
+                </div>
               </div>
-            </div>
+            </details>
 
             <SkyBlockTitle>{{
               phone.t('Apps.companies.requests.conversation')
@@ -1777,17 +1910,32 @@ onBeforeUnmount(() => {
         <div
           v-if="
             companies.request.actions.canCall ||
-            companies.request.actions.canCancel
+            companies.request.actions.canCancel ||
+            companies.request.actions.canClaim
           "
           class="request-thread-actions"
         >
+          <SkyButton
+            v-if="companies.request.actions.canClaim"
+            rounded
+            :disabled="companies.mutating"
+            @click="claimActiveRequest"
+          >
+            {{ phone.t('Apps.companies.workActions.claim') }}
+          </SkyButton>
           <SkyButton
             v-if="companies.request.actions.canCall"
             outline
             rounded
             @click="callRequestParty"
           >
-            <Phone :size="16" />{{ phone.t('Apps.companies.requests.call') }}
+            <Phone :size="16" />{{
+              phone.t(
+                requestOrigin === 'work'
+                  ? 'Apps.companies.workActions.callCustomer'
+                  : 'Apps.companies.requests.call',
+              )
+            }}
           </SkyButton>
           <SkyButton
             v-if="companies.request.actions.canCancel"
@@ -2327,6 +2475,27 @@ onBeforeUnmount(() => {
       </SkySheet>
     </div>
 
+    <SkyDropdown
+      class="sky-ui-provider"
+      :class="{ 'sky-ui-provider--dark': phone.isDarkMode }"
+      :opened="filterMenu !== null"
+      :target="filterMenuTarget"
+      :items="
+        filterMenu === 'category' ? categoryFilterOptions : workFilterOptions
+      "
+      :label="
+        phone.t(
+          filterMenu === 'category'
+            ? 'Apps.companies.directory.categories'
+            : 'Apps.companies.work.queue',
+        )
+      "
+      @backdropclick="filterMenu = null"
+      @escape="filterMenu = null"
+      @positionerror="filterMenu = null"
+      @select="selectFilterMenuItem"
+    />
+
     <SkyActionSheet
       v-if="workActionsOpened"
       :opened="workActionsOpened"
@@ -2554,27 +2723,17 @@ onBeforeUnmount(() => {
   margin: 0 0 8px;
 }
 
-.companies-chip-row {
-  gap: 6px;
-  scroll-snap-type: x proximity;
+.company-filter-button {
+  min-height: var(--sky-touch-target);
+  max-width: 65%;
+  padding-inline: var(--sky-space-3);
+  justify-content: space-between;
+  gap: var(--sky-space-3);
+  border-color: var(--company-border);
+  color: var(--company-text);
+  background: var(--company-surface);
 }
 
-.companies-chip-row :deep(.sky-chip) {
-  min-width: auto;
-  min-height: 38px;
-  flex: none;
-  padding: 0 12px;
-  font-size: 12px;
-  scroll-snap-align: start;
-  white-space: nowrap;
-}
-
-.companies-chip-row :deep(.sky-chip--selected) {
-  color: white;
-  background: linear-gradient(135deg, var(--company-blue), var(--company-cyan));
-}
-
-.work-identity-card,
 .manager-intro,
 .request-summary-card,
 .composer-contact-card,
@@ -2588,12 +2747,15 @@ onBeforeUnmount(() => {
 
 .company-list {
   margin: 0 !important;
+  border: 1px solid var(--company-border);
+  border-radius: var(--sky-radius-card);
+  background: var(--company-surface);
 }
 
 .company-request-list {
   margin: 0 !important;
   display: grid;
-  gap: var(--sky-space-2);
+  gap: var(--sky-space-4);
   overflow: visible;
   border-radius: 0;
   background: transparent;
@@ -2613,11 +2775,12 @@ onBeforeUnmount(() => {
 }
 
 .companies-content :deep(.sky-block-title) {
-  margin: 18px 0 8px !important;
-  padding: 0 2px !important;
-  color: var(--company-muted);
-  font-size: 15px;
-  line-height: 20px;
+  margin: var(--sky-space-6) 0 var(--sky-space-3) !important;
+  padding: 0 !important;
+  color: var(--company-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
 }
 
 .company-logo {
@@ -2653,41 +2816,25 @@ onBeforeUnmount(() => {
   border-radius: 17px;
 }
 
-.company-row-after,
-.request-row-after {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-}
-
 .company-list :deep(.sky-list-item__title) {
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
 
-.company-row-after small {
-  max-width: 82px;
-  overflow: hidden;
-  color: #94a3b8;
-  font-size: 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .company-list :deep(.sky-list-item__content),
 .company-request-list :deep(.sky-list-item__content) {
-  padding-top: 11px;
-  padding-bottom: 11px;
+  padding-block: var(--sky-space-4);
 }
 
 .company-list :deep(.sky-list-item__title),
 .company-request-list :deep(.sky-list-item__title) {
-  min-height: 22px;
+  min-height: 24px;
   align-items: flex-start;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 17px;
+  line-height: 24px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .company-list :deep(.sky-list-item__subtitle),
@@ -2695,17 +2842,19 @@ onBeforeUnmount(() => {
   display: -webkit-box;
   overflow: hidden;
   color: var(--company-muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 21px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 :deep(.sky-badge) {
   min-width: 0;
-  border-radius: 999px;
-  font-size: 8px;
-  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: var(--sky-radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
 :deep(.sky-badge.is-available),
@@ -2759,7 +2908,6 @@ onBeforeUnmount(() => {
   background: rgba(59, 130, 246, 0.13);
 }
 
-.work-identity-card :deep(> *),
 .manager-intro :deep(> *),
 .composer-contact-card :deep(> *),
 .company-announcement :deep(> *) {
@@ -2768,16 +2916,6 @@ onBeforeUnmount(() => {
   gap: 11px;
 }
 
-.work-identity-card {
-  margin-bottom: 18px;
-}
-
-.work-identity-card :deep(> *) {
-  min-height: 72px;
-  padding: 13px 14px;
-}
-
-.work-identity-card :deep(> *) > span:nth-child(2),
 .manager-intro :deep(> *) > span,
 .composer-contact-card :deep(> *) > span,
 .company-announcement :deep(> *) > span {
@@ -2788,7 +2926,6 @@ onBeforeUnmount(() => {
   gap: 2px;
 }
 
-.work-identity-card small,
 .manager-intro span span,
 .composer-contact-card span span,
 .company-announcement span span {
@@ -2796,18 +2933,13 @@ onBeforeUnmount(() => {
   font-size: 10px;
 }
 
-.work-identity-card strong {
-  overflow: hidden;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .work-metrics {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin: 0 0 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sky-space-3);
+  margin: 0 0 var(--sky-space-6);
+  padding-block: var(--sky-space-4);
+  border-top: 1px solid var(--company-border);
 }
 
 .work-control-card > :deep(.sky-block-title) {
@@ -2827,78 +2959,46 @@ onBeforeUnmount(() => {
 
 .work-metric {
   margin: 0;
-  min-height: 72px;
-  padding: 12px 14px;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  border: 1px solid var(--company-border);
-  border-radius: 16px;
-  background: var(--company-surface);
+  gap: var(--sky-space-2);
+  border: 0;
+  background: transparent;
 }
 
 .work-metrics strong {
-  color: var(--company-blue);
-  font-size: 22px;
+  color: var(--company-text);
+  font-size: 24px;
+  line-height: 30px;
 }
 
 .work-metrics span {
   color: var(--company-muted);
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .company-cover {
-  height: 145px;
-  margin: -10px -10px 0;
-  display: flex;
-  align-items: flex-end;
-  padding: 14px;
-  background:
-    linear-gradient(180deg, transparent, rgba(15, 23, 42, 0.48)),
-    linear-gradient(135deg, #1d4ed8, #38bdf8 58%, #67e8f9);
+  height: 160px;
+  margin: 0 0 var(--sky-space-6);
+  border-radius: var(--sky-radius-card);
+  background-color: var(--company-surface);
   background-position: center;
   background-size: cover;
 }
 
-.company-logo--hero {
-  width: 66px;
-  height: 66px;
-  border: 3px solid rgba(255, 255, 255, 0.88);
-  border-radius: 20px;
-  font-size: 18px;
-}
-
 .company-profile-heading {
-  margin-top: 10px;
-}
-
-.company-profile-heading__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--company-blue);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.company-profile-heading h1 {
-  margin: 3px 0 6px;
-  font-size: 24px;
-  line-height: 1.1;
-}
-
-.company-profile-heading small {
-  display: block;
-  margin-top: 5px;
-  color: #64748b;
-  font-size: 9px;
+  margin: var(--sky-space-3) 0 var(--sky-space-6);
 }
 
 .company-profile-heading p {
-  margin: 12px 0 0;
-  color: #475569;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: var(--sky-space-4) 0 0;
+  color: var(--company-text);
+  font-size: 17px;
+  line-height: 26px;
 }
 
 .company-profile {
@@ -2916,7 +3016,6 @@ onBeforeUnmount(() => {
 }
 
 .companies-app.sky-app-page--dark .company-profile-heading p,
-.companies-app.sky-app-page--dark .work-identity-card small,
 .companies-app.sky-app-page--dark .manager-intro span span,
 .companies-app.sky-app-page--dark .composer-contact-card span span,
 .companies-app.sky-app-page--dark .company-announcement span span,
@@ -2929,19 +3028,17 @@ onBeforeUnmount(() => {
 }
 
 .company-profile-actions {
-  position: relative;
-  z-index: 4;
-  margin: 18px 0 0;
-  padding: 8px;
+  margin: 0 0 var(--sky-space-6);
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sky-space-3);
+  border: 0;
+  background: transparent;
 }
 
 .companies-app.sky-app-page--dark .company-profile-actions {
-  border-color: rgba(255, 255, 255, 0.08);
+  background: transparent;
 }
 
 .request-thread-content {
@@ -2962,8 +3059,9 @@ onBeforeUnmount(() => {
 
 .request-summary-card small,
 .request-summary-card__meta {
-  color: #64748b;
-  font-size: 9px;
+  color: var(--company-muted);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .request-summary-card p,
@@ -2972,9 +3070,9 @@ onBeforeUnmount(() => {
 }
 
 .request-summary-card p {
-  margin: 5px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
+  margin: var(--sky-space-3) 0 0;
+  font-size: 17px;
+  line-height: 26px;
 }
 
 .request-media-strip {
@@ -3078,6 +3176,10 @@ onBeforeUnmount(() => {
   grid-column: 1 / -1;
 }
 
+.request-thread-actions > :first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
+}
+
 .request-thread-actions .is-danger,
 .manager-remove {
   color: var(--company-red);
@@ -3167,15 +3269,23 @@ onBeforeUnmount(() => {
 }
 
 .companies-sheet :deep(.sky-sheet__panel) {
+  height: 88%;
   max-height: 88%;
-  border-radius: 24px 24px 0 0;
+  background: var(--sky-bg);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--sky-radius-sheet) var(--sky-radius-sheet) 0 0;
   overflow: hidden;
 }
 
 .companies-sheet__content {
-  max-height: 82vh;
-  padding: 16px 12px max(22px, env(safe-area-inset-bottom));
+  min-height: 0;
+  flex: 1;
+  max-height: 100%;
+  padding: var(--sky-space-5) var(--sky-page-gutter)
+    calc(var(--sky-safe-area-bottom) + var(--sky-space-5));
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .companies-sheet__content > header {
@@ -3313,5 +3423,207 @@ onBeforeUnmount(() => {
   .company-profile {
     padding-bottom: 190px;
   }
+}
+
+.company-section-heading,
+.company-directory-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sky-space-3);
+}
+.company-section-heading {
+  margin: var(--sky-space-5) 0 var(--sky-space-4);
+}
+.company-section-heading h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+}
+.directory-filter-heading {
+  color: var(--company-muted);
+  font-size: 15px;
+}
+.company-directory-meta {
+  margin-bottom: var(--sky-space-2);
+  color: var(--company-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.company-directory-meta > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.company-directory-meta :deep(.sky-badge) {
+  flex: none;
+}
+.work-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--sky-space-4);
+  padding-block: var(--sky-space-3) var(--sky-space-5);
+  margin-bottom: var(--sky-space-4);
+  border-bottom: 1px solid var(--company-border);
+}
+.work-identity .company-logo {
+  width: 52px;
+  height: 52px;
+}
+.work-identity__text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sky-space-2);
+}
+.work-identity__text strong {
+  font-size: 20px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+.work-identity__text > span {
+  color: var(--company-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.work-settings-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: var(--company-border);
+  color: var(--company-text);
+  background: var(--company-surface);
+}
+.workspace-heading {
+  margin-block: var(--sky-space-3) var(--sky-space-6);
+}
+.workspace-heading h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+}
+.workspace-heading p {
+  margin: var(--sky-space-2) 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--company-muted);
+}
+.company-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--sky-space-4);
+}
+.company-logo--profile {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  font-size: 24px;
+}
+.company-profile-identity > div {
+  min-width: 0;
+  flex: 1;
+}
+.company-profile-identity h2 {
+  margin: 0 0 var(--sky-space-2);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sky-space-2);
+  font-size: 24px;
+  line-height: 31px;
+  letter-spacing: -0.02em;
+}
+.company-profile-identity h2 svg {
+  flex: none;
+  margin-top: var(--sky-space-1);
+  color: var(--company-blue);
+}
+.company-profile-identity > div > span {
+  color: var(--company-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+.company-profile-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sky-space-3);
+  margin-top: var(--sky-space-5);
+}
+.company-profile-status > span:last-child {
+  color: var(--company-muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+.company-profile-actions :deep(.sky-button) {
+  min-height: 48px;
+  font-size: 15px;
+}
+.company-profile-actions :deep(.sky-button:last-child) {
+  grid-column: 1 / -1;
+}
+.request-history {
+  margin-block: var(--sky-space-4);
+  border-block: 1px solid var(--company-border);
+}
+.request-history summary {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sky-space-3);
+  color: var(--company-muted);
+  font-size: 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.request-history summary::-webkit-details-marker {
+  display: none;
+}
+.request-history[open] summary svg {
+  transform: rotate(180deg);
+}
+.request-history .request-timeline {
+  margin-block: var(--sky-space-2) var(--sky-space-4);
+}
+.request-history summary:focus-visible {
+  outline: 2px solid var(--company-blue);
+  outline-offset: -2px;
+}
+.companies-tab-icon :deep(.sky-badge) {
+  min-height: 14px;
+  padding: 1px 4px;
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.request-summary-card :deep(.sky-badge) {
+  align-self: start;
+  justify-self: start;
+  white-space: nowrap;
+}
+.request-summary-card strong {
+  font-size: 17px;
+  line-height: 24px;
+}
+.request-thread-actions :deep(.sky-button) {
+  min-height: 44px;
+  font-size: 15px;
+}
+.company-profile-identity h2 > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.company-profile-actions :deep(.sky-button--outline) {
+  color: var(--company-text);
+  border-color: var(--company-border);
+  background: var(--company-surface);
+}
+.company-section-heading > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 </style>
