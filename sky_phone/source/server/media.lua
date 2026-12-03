@@ -4,10 +4,6 @@ SkyPhoneMediaImport.Initialize()
 
 local pending_uploads = {}
 local pending_deletes = {}
-local allowed_fivemanage_hosts = {
-    ["api.fivemanage.com"] = true,
-    ["fmapi.net"] = true,
-}
 
 local function affected_rows(result)
     if type(result) == "number" then
@@ -86,49 +82,36 @@ local function decode_response(response)
     if not success or type(decoded) ~= "table" then
         return nil, "invalid_response"
     end
-    return decoded.data or decoded
-end
-
-local function fivemanage_file_base(value)
-    if type(value) ~= "string" then
-        return nil
+    local data = decoded.data or decoded
+    if type(data) ~= "table" then
+        return nil, "invalid_response"
     end
-    local host = value:match("^https://([^/%?#]+)")
-    host = host and host:lower() or nil
-    if not host or not allowed_fivemanage_hosts[host] then
-        return nil
-    end
-    return ("https://%s/api/v3/file"):format(host), host
+    return data
 end
 
 local function request_presigned_url()
-    local api_key = SkyPhoneMediaProviderConfig.FiveManageApiKey()
-    Bridge.Debug(
-        "debug",
-        "[sky_phone][media-debug] Starting FiveManage presigned upload request (api-key=%s).",
-        api_key ~= "" and "present" or "missing"
-    )
-    if api_key == "" then
+    local provider = SkyPhoneMediaProviderConfig.GetUploadProvider()
+    if not provider or not provider.base_url or provider.api_key == "" then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage presigned upload request failed: Config.Media.FiveManage.ApiKey is empty or invalid.",
+            "[sky_phone] Media uploads require Config.Media.Provider and a valid ApiKey and HTTPS BaseUrl in the selected provider section.",
             { always = true }
         )
         return nil, "missing_config"
     end
-    local config = Config.Media.FiveManage
     local response = http_request(
-        tostring(config.BaseUrl):gsub("/+$", "") .. "/presigned-url",
+        provider.base_url .. "/presigned-url",
         "GET",
         "",
-        { ["Authorization"] = api_key },
-        tonumber(config.RequestTimeoutMs) or 10000
+        { ["Authorization"] = provider.api_key },
+        provider.request_timeout_ms
     )
-    Bridge.Debug("debug", "[sky_phone][media-debug] FiveManage presigned upload request returned HTTP %s.", tostring(response.status))
+    Bridge.Debug("debug", "[sky_phone][media-debug] %s presigned upload request returned HTTP %s.", provider.section, tostring(response.status))
     if response.status == 401 or response.status == 403 then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage presigned upload request was rejected with HTTP %s. Check Config.Media.FiveManage.ApiKey and its file permissions.",
+            "[sky_phone] %s presigned upload request was rejected with HTTP %s. Check the provider's API key and file permissions.",
+            provider.section,
             tostring(response.status),
             { always = true }
         )
@@ -137,7 +120,8 @@ local function request_presigned_url()
     if response.status == 429 then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage presigned upload request was rate limited with HTTP 429.",
+            "[sky_phone] %s presigned upload request was rate limited with HTTP 429.",
+            provider.section,
             { always = true }
         )
         return nil, "media_provider_rate_limited"
@@ -146,7 +130,8 @@ local function request_presigned_url()
     if not data then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage presigned upload request failed with HTTP %s (%s): %s",
+            "[sky_phone] %s presigned upload request failed with HTTP %s (%s): %s",
+            provider.section,
             tostring(response.status),
             tostring(response_error),
             response_error_message(response),
@@ -158,22 +143,24 @@ local function request_presigned_url()
     if type(presigned_url) ~= "string" or presigned_url == "" then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage presigned upload response did not contain a presignedUrl.",
+            "[sky_phone] %s presigned upload response did not contain a presignedUrl.",
+            provider.section,
             { always = true }
         )
         return nil, "media_provider_failed"
     end
-    local provider_base_url, provider_host = fivemanage_file_base(presigned_url)
-    if not provider_base_url then
+    local provider_host = SkyPhoneMediaProviderConfig.HttpsHost(presigned_url)
+    if not SkyPhoneMediaProviderConfig.AllowsHost(provider.name, "AllowedApiHosts", provider_host) then
         Bridge.Debug(
             "error",
-            "[sky_phone] FiveManage returned a presigned URL on an unexpected host.",
+            "[sky_phone] %s returned a presigned URL on an unapproved host.",
+            provider.section,
             { always = true }
         )
         return nil, "media_provider_failed"
     end
-    Bridge.Debug("debug", "[sky_phone][media-debug] FiveManage returned a valid presigned upload URL (host=%s).", provider_host)
-    return presigned_url
+    Bridge.Debug("debug", "[sky_phone][media-debug] %s returned a valid presigned upload URL (host=%s).", provider.section, provider_host)
+    return presigned_url, nil, provider
 end
 
 local function encode_remote_path(value)
@@ -184,26 +171,41 @@ local function encode_remote_path(value)
     return table.concat(segments, "/")
 end
 
-local function delete_remote_file(remote_id)
-    local api_key = SkyPhoneMediaProviderConfig.FiveManageApiKey()
-    if api_key == "" then
+local function delete_remote_file(media)
+    local provider = SkyPhoneMediaProviderConfig.GetUploadProvider(media.upload_provider)
+    if not provider or not provider.base_url or provider.api_key == "" then
         return false, "missing_config"
     end
-    local config = Config.Media.FiveManage
+    local remote_path
+    if provider.name == "qbox" then
+        local key, filename = SkyPhoneMediaProviderConfig.QboxStorageKey(media.url)
+        if not key or filename ~= media.remote_id then
+            return false, "invalid_upload"
+        end
+        remote_path = SkyPhoneMediaImport.UrlEncode(key)
+    else
+        remote_path = encode_remote_path(media.remote_id)
+    end
     local response = http_request(
-        ("%s/%s"):format(
-            tostring(config.BaseUrl):gsub("/+$", ""),
-            encode_remote_path(remote_id)
-        ),
+        provider.base_url .. "/" .. remote_path,
         "DELETE",
         "",
-        { ["Authorization"] = api_key },
-        tonumber(config.RequestTimeoutMs) or 10000
+        { ["Authorization"] = provider.api_key },
+        provider.request_timeout_ms
     )
+    if provider.name == "qbox" and response.status == 404 then return true end
     if response.status < 200 or response.status >= 300 then
         return false, response.status == 0 and "request_timeout" or ("delete_failed_%s"):format(response.status)
     end
     return true
+end
+
+function SkyPhoneMedia.CountRemoteReferences(remote_id, provider_name)
+    local rows = Bridge.Database.Query(
+        "SELECT COUNT(*) AS `count` FROM `sky_phone_media` WHERE `remote_id` = ? AND `upload_provider` = ?",
+        { remote_id, provider_name }
+    )
+    return tonumber(rows[1] and rows[1].count) or 0
 end
 
 local function session_owner(source)
@@ -343,39 +345,34 @@ local function valid_remote_id(value)
 end
 
 local function verify_remote_upload(state, remote_id, uploaded_url)
-    if not valid_remote_id(remote_id) or type(uploaded_url) ~= "string"
-        or #uploaded_url > Config.Media.UrlMaxLength
-        or not uploaded_url:match("^https://")
-    then
-        Bridge.Debug(
-            "error",
-            "[sky_phone][media-debug] Upload completion payload is invalid (remote-id=%s, url=%s).",
-            valid_remote_id(remote_id) and "valid" or "invalid",
-            type(uploaded_url) == "string" and uploaded_url:match("^https://") and "https" or "invalid"
-        )
+    if type(uploaded_url) ~= "string" or #uploaded_url > Config.Media.UrlMaxLength then
         return nil, "invalid_upload"
     end
 
-    local uploaded_host = uploaded_url:match("^https://([^/%?#]+)")
-    if not uploaded_host or uploaded_host:lower() ~= "r2.fivemanage.com" then
-        Bridge.Debug(
-            "error",
-            "[sky_phone][media-debug] FiveManage upload returned an unexpected media host."
-        )
-        return nil, "invalid_upload"
+    if state.upload_provider == "qbox" then
+        local key, filename = SkyPhoneMediaProviderConfig.QboxStorageKey(uploaded_url)
+        local expected_name = state.upload_filename .. "."
+        if not filename or filename:sub(1, #expected_name) ~= expected_name
+            or not filename:sub(#expected_name + 1):match("^[a-zA-Z0-9]+$") or #filename > 128
+            or (remote_id ~= nil and remote_id ~= key) then
+            return nil, "invalid_upload"
+        end
+        -- Qbox uses the full URL path to delete objects. Store the request's filename as its reference key.
+        remote_id = filename
+    else
+        local host = SkyPhoneMediaProviderConfig.HttpsHost(uploaded_url)
+        if not valid_remote_id(remote_id)
+            or not SkyPhoneMediaProviderConfig.AllowsHost(state.upload_provider, "AllowedMediaHosts", host) then
+            return nil, "invalid_upload"
+        end
     end
-    Bridge.Debug(
-        "debug",
-        "[sky_phone][media-debug] Accepting the direct FiveManage upload response (type=%s, size=%s).",
-        tostring(state.media_type),
-        tostring(state.size_bytes)
-    )
     return {
         mime_type = state.mime_type,
         remote_id = remote_id,
         size = state.size_bytes,
+        upload_provider = state.upload_provider,
         url = uploaded_url,
-    }, nil, true
+    }
 end
 
 SkyPhoneMedia.DeleteRemoteFile = delete_remote_file
@@ -711,7 +708,7 @@ RegisterNetEvent("sky_phone:media:request-upload", function(data)
         diagnostic_text(correlation_id, 80),
         owner.account_id and "account" or "device"
     )
-    local presigned_url, presigned_error = request_presigned_url()
+    local presigned_url, presigned_error, provider = request_presigned_url()
     if not presigned_url then
         Bridge.Debug(
             "error",
@@ -737,6 +734,7 @@ RegisterNetEvent("sky_phone:media:request-upload", function(data)
         upload_result(src, correlation_id, false, "request_failed")
         return
     end
+    local upload_filename = provider.name == "qbox" and request_id or nil
     pending_uploads[request_id] = {
         correlation_id = correlation_id,
         media_type = media_type,
@@ -745,6 +743,8 @@ RegisterNetEvent("sky_phone:media:request-upload", function(data)
             or "image/jpeg",
         owner = owner,
         source = src,
+        upload_filename = upload_filename,
+        upload_provider = provider.name,
     }
     SetTimeout(tonumber(Config.Media.UploadSessionTimeoutMs) or 60000, function()
         expire_upload(request_id)
@@ -762,7 +762,8 @@ RegisterNetEvent("sky_phone:media:request-upload", function(data)
         photo = Config.Media.Photo,
         presignedUrl = presigned_url,
         requestId = request_id,
-        uploadTimeoutMs = Config.Media.FiveManage.UploadTimeoutMs,
+        uploadFilename = upload_filename,
+        uploadTimeoutMs = provider.upload_timeout_ms,
         video = Config.Media.Video,
     })
 end)
@@ -808,7 +809,7 @@ RegisterNetEvent("sky_phone:media:complete-upload", function(data)
         upload_result(src, state.correlation_id, false, error_response and error_response.error or "owner_changed")
         return
     end
-    local verified, verify_error, trusted_remote = verify_remote_upload(
+    local verified, verify_error = verify_remote_upload(
         state,
         data.remoteId,
         data.url
@@ -817,42 +818,31 @@ RegisterNetEvent("sky_phone:media:complete-upload", function(data)
         pending_uploads[request_id] = nil
         Bridge.Debug(
             "error",
-            "[sky_phone][media-debug] Uploaded file verification failed (source=%s, correlation=%s, error=%s, trusted-remote=%s).",
+            "[sky_phone][media-debug] Uploaded file verification failed (source=%s, correlation=%s, provider=%s, error=%s).",
             tostring(src),
             diagnostic_text(state.correlation_id, 80),
-            diagnostic_text(verify_error, 80),
-            tostring(trusted_remote)
+            state.upload_provider,
+            diagnostic_text(verify_error, 80)
         )
-        if trusted_remote then
-            local deleted, delete_error = delete_remote_file(data.remoteId)
-            if not deleted then
-                Bridge.Debug(
-                    "warn",
-                    "[sky_phone] Could not remove rejected media upload %s: %s.",
-                    tostring(data.remoteId),
-                    tostring(delete_error)
-                )
-            end
-        end
         upload_result(src, state.correlation_id, false, verify_error)
         return
     end
     local result
     if owner.account_id then
         result = Bridge.Database.Query([[
-            INSERT INTO `sky_phone_media` (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`)
-            VALUES (?, NULL, ?, ?, ?, ?)
-        ]], { owner.account_id, verified.url, verified.remote_id, state.media_type, verified.mime_type })
+            INSERT INTO `sky_phone_media` (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `upload_provider`)
+            VALUES (?, NULL, ?, ?, ?, ?, ?)
+        ]], { owner.account_id, verified.url, verified.remote_id, state.media_type, verified.mime_type, verified.upload_provider })
     else
         result = Bridge.Database.Query([[
-            INSERT INTO `sky_phone_media` (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`)
-            VALUES (NULL, ?, ?, ?, ?, ?)
-        ]], { owner.imei, verified.url, verified.remote_id, state.media_type, verified.mime_type })
+            INSERT INTO `sky_phone_media` (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `upload_provider`)
+            VALUES (NULL, ?, ?, ?, ?, ?, ?)
+        ]], { owner.imei, verified.url, verified.remote_id, state.media_type, verified.mime_type, verified.upload_provider })
     end
     pending_uploads[request_id] = nil
     local media_id = type(result) == "number" and result or (type(result) == "table" and tonumber(result.insertId))
     if not media_id then
-        delete_remote_file(verified.remote_id)
+        delete_remote_file(verified)
         Bridge.Debug(
             "error",
             "[sky_phone][media-debug] Database insert did not return a media ID (source=%s, correlation=%s, result-type=%s).",
@@ -979,7 +969,7 @@ local function delete_owned_media(src, owner, media_id)
         query_params[#query_params + 1] = value
     end
     local rows = Bridge.Database.Query(([[
-        SELECT `id`, `remote_id`, `origin`, `media_type`, `url` FROM `sky_phone_media`
+        SELECT `id`, `remote_id`, `origin`, `media_type`, `url`, `upload_provider` FROM `sky_phone_media`
         WHERE `id` = ? AND %s AND `media_type` IN ('photo', 'video') LIMIT 1
     ]]):format(condition), query_params)
     local row = rows[1]
@@ -994,19 +984,14 @@ local function delete_owned_media(src, owner, media_id)
     if is_referenced_by_skypic(media_id) then
         return false, "media_in_use"
     end
-    local delete_key = row.origin == "phone_upload" and row.remote_id or ("import:%s"):format(media_id)
+    local delete_key = row.origin == "phone_upload" and (row.upload_provider .. ":" .. row.remote_id)
+        or ("import:%s"):format(media_id)
     if pending_deletes[delete_key] then
         return false, "operation_in_progress"
     end
     pending_deletes[delete_key] = src
-    local delete_remote = false
-    if row.origin == "phone_upload" then
-        local references = Bridge.Database.Query(
-            "SELECT COUNT(*) AS `count` FROM `sky_phone_media` WHERE `remote_id` = ?",
-            { row.remote_id }
-        )
-        delete_remote = (tonumber(references[1] and references[1].count) or 0) <= 1
-    end
+    local delete_remote = row.origin == "phone_upload"
+        and SkyPhoneMedia.CountRemoteReferences(row.remote_id, row.upload_provider) <= 1
     -- Delete the database parent first and repeat the SkyPic guard inside the
     -- same statement. The RESTRICT foreign keys then make this atomic against
     -- a concurrent snap/story/spotlight insert: either that insert wins and this DELETE
@@ -1043,7 +1028,7 @@ local function delete_owned_media(src, owner, media_id)
         return false, "not_found"
     end
     if delete_remote then
-        local deleted, delete_error = delete_remote_file(row.remote_id)
+        local deleted, delete_error = delete_remote_file(row)
         if not deleted then
             -- The user-visible record is already gone and no new FK reference
             -- can be created. Report the logical delete as complete and leave a
@@ -1144,7 +1129,7 @@ end)
 
 function SkyPhoneMedia.GetDeviceRemoteIds(imei)
     local rows = Bridge.Database.Query([[
-        SELECT `id`, `remote_id` FROM `sky_phone_media`
+        SELECT `id`, `remote_id`, `url`, `upload_provider` FROM `sky_phone_media`
         WHERE `account_id` IS NULL AND `device_imei` = ? AND `origin` = 'phone_upload'
     ]], { imei })
     return rows
@@ -1154,23 +1139,20 @@ function SkyPhoneMedia.CleanupRemoteFiles(rows)
     CreateThread(function()
         local checked = {}
         for _, row in ipairs(rows) do
-            local references = checked[row.remote_id] and { { count = 1 } } or Bridge.Database.Query(
-                "SELECT COUNT(*) AS `count` FROM `sky_phone_media` WHERE `remote_id` = ?",
-                { row.remote_id }
-            )
-            checked[row.remote_id] = true
-            local in_use = (tonumber(references[1] and references[1].count) or 0) > 0
-            local deleted, delete_error = true, nil
-            if not in_use then
-                deleted, delete_error = delete_remote_file(row.remote_id)
-            end
-            if not deleted then
-                Bridge.Debug(
-                    "warn",
-                    "[sky_phone] Could not delete remote media %s during factory reset: %s.",
-                    tostring(row.id),
-                    tostring(delete_error)
-                )
+            local key = row.upload_provider .. ":" .. row.remote_id
+            if not checked[key] then
+                checked[key] = true
+                if SkyPhoneMedia.CountRemoteReferences(row.remote_id, row.upload_provider) == 0 then
+                    local deleted, delete_error = delete_remote_file(row)
+                    if not deleted then
+                        Bridge.Debug(
+                            "warn",
+                            "[sky_phone] Could not delete remote media %s during factory reset: %s.",
+                            tostring(row.id),
+                            tostring(delete_error)
+                        )
+                    end
+                end
             end
         end
     end)
@@ -1185,11 +1167,11 @@ AddEventHandler("playerDropped", function()
     end
 end)
 
-if SkyPhoneMediaProviderConfig.FiveManageApiKey() == "" then
+local active_provider = SkyPhoneMediaProviderConfig.GetUploadProvider()
+if not active_provider or not active_provider.base_url or active_provider.api_key == "" then
     Bridge.Debug(
         "warn",
-        "[sky_phone] FiveManage media integration is disabled because Config.Media.FiveManage.ApiKey is empty. Camera photo and video uploads, Voice Memo uploads, and remote Gallery deletion are unavailable. FiveManage imports require a global or source-specific token. %s",
-        SkyPhoneMediaProviderConfig.FiveManageSetupHint(),
+        "[sky_phone] Media uploads require Config.Media.Provider and a valid ApiKey and HTTPS BaseUrl in the selected provider section.",
         { always = true }
     )
 end

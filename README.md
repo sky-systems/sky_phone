@@ -179,7 +179,7 @@ Start the selected voice resource before Sky Phone.
 
 ### Optional services
 
-- FiveManage V3 Media API for Camera uploads, videos, Voice Memos, and remote Gallery deletion
+- FiveManage V3, Qbox CDN, or a compatible custom provider for Camera uploads, videos, Voice Memos, and remote Gallery deletion
 - GIPHY API for GIF search
 - Supported Garage and Housing resources when those apps should use external provider data
 
@@ -246,7 +246,7 @@ The files contain clearly separated sections for:
 | App sections | Limits and behavior for every built-in app |
 | `Config.Server` | Stable password and passcode peppers |
 | `Config.Companies` | Company directory, jobs, services, and permissions |
-| `Config.Media` (`config/media.lua`) | FiveManage, GIPHY, uploads, and Gallery imports |
+| `Config.Media` (`config/media.lua`) | Upload provider, GIPHY, and Gallery imports |
 | `Config.Music` | Server music library and playlist limits |
 | `Config.Migrations` | Manual LB Phone migration domains |
 | `Config.WeazelNews` | Editorial jobs, categories, and article limits |
@@ -787,18 +787,22 @@ A Sky Cloud account is optional. Devices without an account retain local setting
 
 ## Media and uploads
 
-In SQL mode, enter FiveManage and GIPHY API keys in the **Media** detail section of the Phone Configurator and save. In file mode, edit the server-only `sky_phone/config/media.lua` and restart. The corresponding fields are:
+In SQL mode, open `/phonepanel` → **Phone Configurator** → **Media**. In **General**, choose the media upload provider. Enter the key in the matching provider section and save.
+In file mode, set `Config.Media.Provider` in the server-only `config/media.lua`, fill in the matching block, and restart `sky_phone`.
+
+- **FiveManage** (`fivemanage`, the default) uses `FiveManage.ApiKey`. Create a V3 token with Media access.
+- **Qbox CDN** (`qbox`) uses `Qbox.ApiKey`. Create a key for images, videos, and audio. Allow deletion in the key settings to remove CDN objects from the phone. [Qbox CDN setup](https://docs.qbox.re/dashboard/cdn)
+- **Custom** (`custom`) uses `Custom.ApiKey` and the HTTPS `Custom.BaseUrl` of a FiveManage V3-compatible file API. Set `Custom.AllowedApiHosts` to the exact upload host and `Custom.AllowedMediaHosts` to the exact host of the returned media URL. The media hosts also apply to Discord video attachments.
+
+A custom provider can be configured as follows.
 
 ```lua
-Config.Media.FiveManage.ApiKey = "your-fivemanage-v3-media-token"
+Config.Media.Provider = "custom"
+Config.Media.Custom.ApiKey = "your-provider-media-token"
+Config.Media.Custom.BaseUrl = "https://api.example.com/api/v3/file"
+Config.Media.Custom.AllowedApiHosts = { "upload.example.com" }
+Config.Media.Custom.AllowedMediaHosts = { "cdn.example.com" }
 ```
-
-Without a valid token:
-
-- Camera uploads are disabled
-- Video uploads are disabled
-- Voice Memo uploads are disabled
-- FiveManage Gallery imports are unavailable
 
 Configure GIF search with:
 
@@ -806,7 +810,7 @@ Configure GIF search with:
 Config.Media.GiphyApiKey = "your-giphy-api-key"
 ```
 
-Gallery import websites are configured under `Config.Media.Import.Websites`. Direct URLs are accepted only when their HTTPS hostname matches the configured allowed hosts.
+Gallery import websites are configured under `Config.Media.Import.Websites`. FiveManage import sources use their own key or `FiveManage.ApiKey`. Direct URLs are accepted only when their HTTPS hostname matches the import source's allowed hosts.
 
 ## Music
 

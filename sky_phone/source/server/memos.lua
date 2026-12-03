@@ -208,13 +208,13 @@ local function upload_result(source, correlation_id, success, error_code, memo)
     })
 end
 
-local function discard_verified_upload(remote_id)
-    local deleted, delete_error = SkyPhoneMedia.DeleteRemoteFile(remote_id)
+local function discard_verified_upload(media)
+    local deleted, delete_error = SkyPhoneMedia.DeleteRemoteFile(media)
     if not deleted then
         Bridge.Debug(
             "warn",
             "[sky_phone] Could not remove rejected voice memo upload %s: %s.",
-            tostring(remote_id),
+            tostring(media.remote_id),
             tostring(delete_error)
         )
     end
@@ -292,7 +292,7 @@ Bridge.Callbacks.Register("sky_phone:memos:delete", function(source, data)
     local params = { data.id }
     append_params(params, owner_params)
     local rows = Bridge.Database.Query(([[
-        SELECT media.`id` AS `media_id`, media.`remote_id`
+        SELECT media.`remote_id`, media.`url`, media.`origin`, media.`upload_provider`
         FROM `sky_phone_voice_memos` memo
         INNER JOIN `sky_phone_media` media ON media.`id` = memo.`media_id`
         WHERE memo.`id` = ? AND %s AND media.`media_type` = 'audio'
@@ -302,18 +302,15 @@ Bridge.Callbacks.Register("sky_phone:memos:delete", function(source, data)
     if not memo then
         return { success = false, error = "memo_not_found" }
     end
-    if pending_deletes[memo.remote_id] then
+    local delete_key = memo.upload_provider .. ":" .. memo.remote_id
+    if pending_deletes[delete_key] then
         return { success = false, error = "operation_in_progress" }
     end
-    pending_deletes[memo.remote_id] = source
-    local references = Bridge.Database.Query(
-        "SELECT COUNT(*) AS `count` FROM `sky_phone_media` WHERE `remote_id` = ?",
-        { memo.remote_id }
-    )
-    if (tonumber(references[1] and references[1].count) or 0) <= 1 then
-        local deleted, delete_error = SkyPhoneMedia.DeleteRemoteFile(memo.remote_id)
+    pending_deletes[delete_key] = source
+    if memo.origin == "phone_upload" and SkyPhoneMedia.CountRemoteReferences(memo.remote_id, memo.upload_provider) <= 1 then
+        local deleted, delete_error = SkyPhoneMedia.DeleteRemoteFile(memo)
         if not deleted then
-            pending_deletes[memo.remote_id] = nil
+            pending_deletes[delete_key] = nil
             return { success = false, error = delete_error }
         end
     end
@@ -322,7 +319,7 @@ Bridge.Callbacks.Register("sky_phone:memos:delete", function(source, data)
         INNER JOIN `sky_phone_voice_memos` memo ON memo.`media_id` = media.`id`
         WHERE memo.`id` = ? AND %s AND media.`media_type` = 'audio'
     ]]):format(condition), params)
-    pending_deletes[memo.remote_id] = nil
+    pending_deletes[delete_key] = nil
     if affected_rows(result) ~= 1 then
         error(("[sky_phone] Voice memo %s disappeared during deletion."):format(data.id))
     end
@@ -371,7 +368,7 @@ RegisterNetEvent("sky_phone:memos:request-upload", function(data)
         upload_result(src, memo.correlation_id, false, "operation_in_progress")
         return
     end
-    local presigned_url, presigned_error = SkyPhoneMedia.RequestPresignedUrl()
+    local presigned_url, presigned_error, provider = SkyPhoneMedia.RequestPresignedUrl()
     if not presigned_url then
         Bridge.Debug(
             "error",
@@ -388,6 +385,7 @@ RegisterNetEvent("sky_phone:memos:request-upload", function(data)
     if type(request_id) ~= "string" then
         error("[sky_phone] Database did not generate a voice memo upload request ID.")
     end
+    local upload_filename = provider.name == "qbox" and request_id or nil
     pending_uploads[request_id] = {
         media_type = "audio",
         mime_type = memo.mime_type,
@@ -396,6 +394,8 @@ RegisterNetEvent("sky_phone:memos:request-upload", function(data)
         owner_key = pending_owner_key,
         size_bytes = memo.size_bytes,
         source = src,
+        upload_filename = upload_filename,
+        upload_provider = provider.name,
     }
     SetTimeout(Config.Memos.UploadSessionTimeoutMs, function()
         expire_upload(request_id)
@@ -404,7 +404,8 @@ RegisterNetEvent("sky_phone:memos:request-upload", function(data)
         requestId = request_id,
         correlationId = memo.correlation_id,
         presignedUrl = presigned_url,
-        uploadTimeoutMs = Config.Media.FiveManage.UploadTimeoutMs,
+        uploadFilename = upload_filename,
+        uploadTimeoutMs = provider.upload_timeout_ms,
     })
 end)
 
@@ -419,27 +420,24 @@ RegisterNetEvent("sky_phone:memos:complete-upload", function(data)
     local owner, error_response = device_owner(src, state.owner.imei)
     if not owner or owner.imei ~= state.owner.imei or owner.account_id ~= state.owner.account_id then
         pending_uploads[request_id] = nil
-        local rejected, _, trusted_remote = SkyPhoneMedia.VerifyRemoteUpload(
+        local rejected = SkyPhoneMedia.VerifyRemoteUpload(
             state,
             data.remoteId,
             data.url
         )
-        if rejected or trusted_remote then
-            discard_verified_upload(data.remoteId)
+        if rejected then
+            discard_verified_upload(rejected)
         end
         upload_result(src, state.memo.correlation_id, false, error_response and error_response.error or "owner_changed")
         return
     end
-    local verified, verify_error, trusted_remote = SkyPhoneMedia.VerifyRemoteUpload(
+    local verified, verify_error = SkyPhoneMedia.VerifyRemoteUpload(
         state,
         data.remoteId,
         data.url
     )
     if not verified then
         pending_uploads[request_id] = nil
-        if trusted_remote then
-            discard_verified_upload(data.remoteId)
-        end
         upload_result(src, state.memo.correlation_id, false, verify_error)
         return
     end
@@ -449,7 +447,7 @@ RegisterNetEvent("sky_phone:memos:complete-upload", function(data)
         or size_bytes < 1 or size_bytes > Config.Memos.MaximumBytes
     then
         pending_uploads[request_id] = nil
-        discard_verified_upload(verified.remote_id)
+        discard_verified_upload(verified)
         upload_result(src, state.memo.correlation_id, false, "recording_too_large")
         return
     end
@@ -463,7 +461,7 @@ RegisterNetEvent("sky_phone:memos:complete-upload", function(data)
     ]]):format(condition), count_params)
     if (tonumber(counts[1] and counts[1].count) or 0) >= Config.Memos.MaximumCount then
         pending_uploads[request_id] = nil
-        discard_verified_upload(verified.remote_id)
+        discard_verified_upload(verified)
         upload_result(src, state.memo.correlation_id, false, "memo_limit")
         return
     end
@@ -477,17 +475,17 @@ RegisterNetEvent("sky_phone:memos:complete-upload", function(data)
     if owner.account_id then
         media_query = [[
             INSERT INTO `sky_phone_media`
-                (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `verified_at`)
-            VALUES (?, NULL, ?, ?, 'audio', ?, CURRENT_TIMESTAMP)
+                (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `upload_provider`, `verified_at`)
+            VALUES (?, NULL, ?, ?, 'audio', ?, ?, CURRENT_TIMESTAMP)
         ]]
-        media_params = { owner.account_id, verified.url, verified.remote_id, verified.mime_type }
+        media_params = { owner.account_id, verified.url, verified.remote_id, verified.mime_type, verified.upload_provider }
     else
         media_query = [[
             INSERT INTO `sky_phone_media`
-                (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `verified_at`)
-            VALUES (NULL, ?, ?, ?, 'audio', ?, CURRENT_TIMESTAMP)
+                (`account_id`, `device_imei`, `url`, `remote_id`, `media_type`, `mime_type`, `upload_provider`, `verified_at`)
+            VALUES (NULL, ?, ?, ?, 'audio', ?, ?, CURRENT_TIMESTAMP)
         ]]
-        media_params = { owner.imei, verified.url, verified.remote_id, verified.mime_type }
+        media_params = { owner.imei, verified.url, verified.remote_id, verified.mime_type, verified.upload_provider }
     end
     local transaction = {
         {
@@ -513,7 +511,7 @@ RegisterNetEvent("sky_phone:memos:complete-upload", function(data)
     }
     if not Bridge.Database.Transaction(transaction) then
         pending_uploads[request_id] = nil
-        discard_verified_upload(verified.remote_id)
+        discard_verified_upload(verified)
         upload_result(src, state.memo.correlation_id, false, "request_failed")
         return
     end
