@@ -782,6 +782,9 @@ local function company_definition_entry_default(company_id, configuration)
 end
 
 local function build_structure(value, scope, path)
+    if scope == "media" and (path == "Custom.AllowedApiHosts" or path == "Custom.AllowedMediaHosts") then
+        return { items = {}, kind = "list", template = { kind = "value", valueType = "string" } }
+    end
     if scope == "config" and (path == "Phone.DisabledControls" or path == "CellTowers.Towers" or path == "CellTowers.Props.RepairJobs"
         or path:match("^Companies%.Definitions%.[^.]+%.Services$")) then
         return empty_structure(scope, path)
@@ -988,6 +991,7 @@ local function flatten_company_fields(fields, field_index, path, value, default_
 end
 
 local function build_sections(scope, payload, defaults, sections, field_index)
+    local general_index = #sections + 1
     local general_fields = {}
     local keys = {}
     for key in pairs(payload) do
@@ -1032,7 +1036,7 @@ local function build_sections(scope, payload, defaults, sections, field_index)
     end
 
     if #general_fields > 0 then
-        table.insert(sections, scope == "config" and 1 or (#sections + 1), {
+        table.insert(sections, general_index, {
             fields = general_fields,
             id = scope .. ":general",
             label = "General",
@@ -1273,6 +1277,17 @@ local function validate_locked_structure(structure, value)
     return true
 end
 
+local function normalize_custom_hosts(settings)
+    for _, key in ipairs({ "AllowedApiHosts", "AllowedMediaHosts" }) do
+        for index, value in ipairs(settings[key]) do
+            local host = SkyPhoneMediaProviderConfig.NormalizeHost(value)
+            if not host then return false end
+            settings[key][index] = host
+        end
+    end
+    return true
+end
+
 local function normalize_change_value(field, value)
     if field.type == "boolean" then
         if type(value) ~= "boolean" then
@@ -1288,6 +1303,9 @@ local function normalize_change_value(field, value)
     end
     if field.type == "string" then
         if type(value) ~= "string" or #value > 65535 or value == REDACTED_VALUE then
+            return nil
+        end
+        if field.scope == "media" and field.path == "Provider" and not SkyPhoneMediaProviderConfig.GetUploadProvider(value) then
             return nil
         end
         return value
@@ -1307,6 +1325,9 @@ local function normalize_change_value(field, value)
         end
         local serialized = serialize_value(value)
         if not validate_locked_structure(field.structure, serialized) then
+            return nil
+        end
+        if field.scope == "media" and field.path == "Custom" and not normalize_custom_hosts(serialized) then
             return nil
         end
         return serialized

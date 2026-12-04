@@ -572,6 +572,7 @@ local schema = {
             { name = "media_type", type = "ENUM('photo', 'video', 'audio') NOT NULL" },
             { name = "mime_type", type = "VARCHAR(120) NULL" },
             { name = "origin", type = "ENUM('phone_upload', 'website_import') NOT NULL DEFAULT 'phone_upload'" },
+            { name = "upload_provider", type = "ENUM('fivemanage', 'qbox', 'custom') NOT NULL DEFAULT 'fivemanage'" },
             {
                 name = "source_id",
                 type = "VARCHAR(64) NULL",

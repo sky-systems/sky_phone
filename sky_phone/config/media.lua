@@ -16,12 +16,32 @@ Config.Media = {
     UrlMaxLength = 2048,
     AllowedGifHosts = { "giphy.com" },
 
+    Provider = "fivemanage", -- fivemanage, qbox, custom
+
     -- Create or sign in at https://fivemanage.com/, create or select your team,
     -- then open Dashboard > Tokens and create a token with Media access. Keep
     -- this server-only token private and paste it here.
     FiveManage = {
         ApiKey = "",
         BaseUrl = "https://api.fivemanage.com/api/v3/file",
+        RequestTimeoutMs = 10000,
+        UploadTimeoutMs = 25000,
+    },
+
+    -- Create an API key in the Qbox CDN dashboard. https://docs.qbox.re/dashboard/cdn
+    Qbox = {
+        ApiKey = "",
+        BaseUrl = "https://api.qbox.re/v1/file",
+        RequestTimeoutMs = 10000,
+        UploadTimeoutMs = 25000,
+    },
+
+    -- FiveManage V3-compatible API with its own HTTPS upload and media hosts.
+    Custom = {
+        ApiKey = "",
+        BaseUrl = "",
+        AllowedApiHosts = {}, -- Exact host of the presigned URL, e.g. "upload.example.com".
+        AllowedMediaHosts = {}, -- Exact host of the media URL, e.g. "cdn.example.com".
         RequestTimeoutMs = 10000,
         UploadTimeoutMs = 25000,
     },

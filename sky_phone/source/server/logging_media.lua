@@ -12,7 +12,11 @@ local function allowed_url(url)
     local host = url:match("^https://([%w%.%-]+)/[^%s]+$")
     if not host or host:find("%.%.") or host:match("^[%d%.]+$") then return false end
     host = host:lower()
-    if host == "r2.fivemanage.com" then return true end
+    if SkyPhoneMediaProviderConfig.AllowsHost("fivemanage", "AllowedMediaHosts", host)
+        or SkyPhoneMediaProviderConfig.AllowsHost("qbox", "AllowedMediaHosts", host)
+        or SkyPhoneMediaProviderConfig.AllowsHost("custom", "AllowedMediaHosts", host) then
+        return true
+    end
     local imports = Config and Config.Media and Config.Media.Import
     for _, website in ipairs(imports and imports.Enabled and imports.Websites or {}) do
         if website.Enabled then

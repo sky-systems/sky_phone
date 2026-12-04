@@ -13,6 +13,7 @@ import type {
   MemoUploadResult,
 } from '@/types/memos'
 import { isMemoDto } from '@/types/memos'
+import { createMediaUploadForm } from '@/utils/media'
 import {
   bindMediaRecorderError,
   stopMediaRecorder,
@@ -457,8 +458,11 @@ async function uploadReady(ready: MemoUploadReady): Promise<void> {
     return
   }
   pending.requestId = ready.requestId
-  const form = new FormData()
-  form.append('file', pending.blob, pending.fileName)
+  const form = createMediaUploadForm(
+    pending.blob,
+    pending.fileName,
+    ready.uploadFilename,
+  )
   const controller = new AbortController()
   pending.abortController = controller
   const timeout = window.setTimeout(
@@ -477,7 +481,11 @@ async function uploadReady(ready: MemoUploadReady): Promise<void> {
       url?: string
     }
     const uploaded = body.data ?? body
-    if (!response.ok || !uploaded.id || !uploaded.url) {
+    if (
+      !response.ok ||
+      !uploaded.url ||
+      (!uploaded.id && !ready.uploadFilename)
+    ) {
       throw new Error('upload_failed')
     }
     const complete = await nuiCall('memos:completeUpload', {

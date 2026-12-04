@@ -77,6 +77,7 @@ export type UploadReady = {
     Quality?: number
   }
   presignedUrl: string
+  uploadFilename?: string
   requestId: string
   uploadTimeoutMs?: number
   video?: {
