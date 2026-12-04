@@ -1506,6 +1506,7 @@ Locales["en"] = {
                 loading = "Loading webhook settings…",
                 general = "General settings",
                 enabled = "Enable Discord webhooks",
+                cameraPhotoImageOnly = "Show camera photos without log text",
                 audience = "Audience",
                 admin = "Admin logs",
                 public = "Public player info",

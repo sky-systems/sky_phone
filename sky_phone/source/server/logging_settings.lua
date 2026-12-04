@@ -24,6 +24,7 @@ end
 table.sort(categories)
 
 local general = { Enabled = true, Username = "Sky Phone", AvatarUrl = "", QueueLimit = 1000, MaxAttempts = 5 }
+general.CameraPhotoImageOnly = false
 general.FooterIconUrl = "https://avatars.githubusercontent.com/u/94749467?v=4"
 general.FeatherIconUrl = "https://raw.githubusercontent.com/sky-systems/sky_phone/2fc93a3c7c799277039d40c8dec34e83b5c92533/frontend/src/assets/img/app-icons/feather.webp"
 general.PagesIconUrl = "https://raw.githubusercontent.com/sky-systems/sky_phone/2fc93a3c7c799277039d40c8dec34e83b5c92533/frontend/src/assets/img/app-icons/local-pages.webp"
@@ -121,7 +122,7 @@ function settings.GetAdminData()
 end
 
 local function valid_general(path, value)
-    if path == "Enabled" then return type(value) == "boolean" end
+    if path == "Enabled" or path == "CameraPhotoImageOnly" then return type(value) == "boolean" end
     if path == "VideoMaxBytes" then
         return type(value) == "number" and value % 1 == 0 and value >= 1 and value <= 20 * 1024 * 1024
     end

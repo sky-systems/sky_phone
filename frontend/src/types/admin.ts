@@ -277,6 +277,7 @@ export type AdminWebhookOptions = {
   WeazelNewsIconUrl: string
   VideoMaxBytes: number
   Enabled: boolean
+  CameraPhotoImageOnly: boolean
   Username: string
   AvatarUrl: string
   QueueLimit: number

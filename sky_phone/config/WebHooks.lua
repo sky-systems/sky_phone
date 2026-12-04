@@ -6,6 +6,7 @@
 -- Select "File setting" in Phonepanel to use this file again for an endpoint.
 WebHooks = {
     Enabled = true,
+    CameraPhotoImageOnly = false, -- Show Camera photo uploads as images in the admin webhook.
     Username = "Sky Phone",
     AvatarUrl = "", -- Optional HTTPS image URL for all webhook messages
     -- Public posts use their app icon; AvatarUrl remains the admin webhook avatar.

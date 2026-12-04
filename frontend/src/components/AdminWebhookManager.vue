@@ -128,6 +128,12 @@ function updateEndpoint(
         >
           {{ t('enabled') }}
         </SkyToggle>
+        <SkyToggle
+          :model-value="option('CameraPhotoImageOnly')"
+          @update:model-value="updateOption('CameraPhotoImageOnly', $event)"
+        >
+          {{ t('cameraPhotoImageOnly') }}
+        </SkyToggle>
         <SkyField
           outline
           component="div"

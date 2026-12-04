@@ -1506,6 +1506,7 @@ Locales["de"] = {
                 loading = "Webhook-Einstellungen werden geladen…",
                 general = "Allgemeine Einstellungen",
                 enabled = "Discord-Webhooks aktivieren",
+                cameraPhotoImageOnly = "Kamerafotos ohne Protokolltext anzeigen",
                 audience = "Zielgruppe",
                 admin = "Admin-Protokolle",
                 public = "Öffentliche Spielerinformationen",
