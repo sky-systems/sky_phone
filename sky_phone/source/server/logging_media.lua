@@ -116,7 +116,7 @@ function SkyPhoneLog.PrepareMedia(item, callback)
             if inspected then return end
             inspected = true
             for key, value in pairs(type(headers) == "table" and headers or {}) do
-                key = tostring(key):lower()
+                local key = tostring(key):lower()
                 if key == "content-length" then size = tonumber(value) end
                 if key == "content-type" and not extension then
                     mime = tostring(value):lower():match("^[^;]+")

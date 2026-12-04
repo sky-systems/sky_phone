@@ -70,6 +70,9 @@ as project instructions, not as optional documentation.
 
 ## FiveM and Lua
 
+- Keep shared Lua compatible with 5.4 and 5.5. Preserve quoted keys named `global` and keep loop control variables read-only.
+- Ship matching Legacy and Enhanced assets under `stream/` and `stream_enhanced/`. Mount each streamed YTYP once using its literal `stream/` path. Keep the matching file in `stream_enhanced/` and verify both runtimes.
+
 - Keep `use_experimental_fxv2_oal "yes"` enabled in the resource manifest.
 - Pass native coordinates as separate numeric arguments. Do not pass a
   `vector3` where a native expects individual coordinates.

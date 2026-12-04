@@ -85,6 +85,7 @@ local function apply()
     for path in pairs(endpoint_catalog()) do
         local value = effective_value(path)
         local target = effective
+        local path = path
         local public_path = path:match("^Public%.(.+)$")
         if public_path then target, path = effective.Public, public_path end
         local action = path:match("^Actions%.(.+)$")
