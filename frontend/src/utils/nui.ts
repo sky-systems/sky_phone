@@ -1,6 +1,6 @@
 import { blocksCellularRequest } from '@/utils/cellular'
 
-const resourceName = globalThis.window?.GetParentResourceName?.() ?? 'sky_phone'
+const resourceName = globalThis.window?.GetParentResourceName?.() || 'sky_phone'
 const requestTimeoutMs = 20_000
 
 export type NuiResponse<T = unknown> = {
