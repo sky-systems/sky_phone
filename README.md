@@ -97,8 +97,8 @@ Snake advances one level every 10 points, cycles through six food appearances, a
 | --- | --- |
 | **Frameworks** | ESX Legacy, QBCore, Qbox |
 | **Inventories** | ak47_inventory, codem-inventory, core_inventory, jaksam_inventory, jpr-inventory, lj-inventory, mf-inventory, one_inventory, origen_inventory, ox_inventory, ps-inventory, qb-inventory, qs-inventory, smx-inventory, tgiann-inventory, hex_4_inventory, and native ESX inventory |
-| **Calls** | YACA, PMA Voice, SaltyChat |
-| **Radio** | YACA, PMA Voice, SaltyChat |
+| **Calls** | YACA, PMA Voice, Sky Voice, SaltyChat |
+| **Radio** | YACA, PMA Voice, Sky Voice, SaltyChat |
 | **Housing** | RTX Housing, Quasar Housing, TGIANN House, VMS Housing, RX Housing, NoLag Properties, SN Properties, ESX Property, qbx_properties, TK Housing |
 | **Garages** | Built-in/custom data and a broad set of popular garage providers configured through the bridge |
 | **Custom app contracts** | Sky Phone, LB Phone, 17Movement, High Phone, Quasar Smartphone, YSeries |
@@ -856,6 +856,8 @@ Restart Sky Phone after adding files. A frontend rebuild is not required.
 Players may also add public YouTube video links to their personal music library.
 
 ## Voice and Radio
+
+When Sky Voice replaces PMA, start `sky_voice` before `sky_phone`. The existing `pma` and `auto` choices recognize Sky Voice. The server assigns both call participants and the approved radio frequencies. Sky Voice supports call microphone mute and a receive-only secondary radio. The call speaker option depends on the selected provider.
 
 ### Calls
 

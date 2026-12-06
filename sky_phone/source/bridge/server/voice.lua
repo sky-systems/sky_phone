@@ -1,77 +1,38 @@
-local call_provider_resources = {
-    yaca = "yaca-voice",
-    pma = "pma-voice",
-    saltychat = "saltychat",
-}
-local call_provider_aliases = {
-    ["yaca-voice"] = "yaca",
-    ["pma-voice"] = "pma",
-    salty = "saltychat",
-}
-local radio_provider_resources = {
-    yaca = "yaca-voice",
-    pma = "pma-voice",
-    saltychat = "saltychat",
-}
-local radio_provider_aliases = {
-    ["yaca-voice"] = "yaca",
-    ["pma-voice"] = "pma",
-    salty = "saltychat",
-}
-local function resolve_call_provider()
-    local configured = tostring(Config.Calls.VoiceProvider or "")
-    if configured == "auto" then
-        for _, candidate in ipairs({ "yaca", "pma", "saltychat" }) do
-            if GetResourceState(call_provider_resources[candidate]) == "started" then
-                return candidate
-            end
-        end
-        return nil
-    end
-
-    local selected = call_provider_aliases[configured] or configured
-    local resource_name = call_provider_resources[selected]
-    if resource_name and GetResourceState(resource_name) == "started" then
-        return selected
-    end
-    return nil
-end
-
-local function resolve_radio_provider()
-    local configured = tostring(Config.Radio.VoiceProvider or "")
-    if configured ~= "auto" then
-        local selected = radio_provider_aliases[configured] or configured
-        local resource_name = radio_provider_resources[selected]
-        if resource_name and GetResourceState(resource_name) == "started" then
-            return selected
-        end
-        return nil
-    end
-
-    for _, candidate in ipairs({ "yaca", "pma", "saltychat" }) do
-        if GetResourceState(radio_provider_resources[candidate]) == "started" then
-            return candidate
-        end
-    end
-    return nil
-end
-
 function Bridge.Calls.GetProvider()
-    return resolve_call_provider()
+    return Bridge.Voice.Resolve(Config.Calls.VoiceProvider)
 end
 
 function Bridge.Calls.IsAvailable()
-    local selected = resolve_call_provider()
+    local selected = Bridge.Calls.GetProvider()
     return selected ~= nil and (selected ~= "yaca" or Bridge.Yaca.IsEnabled())
 end
 
 function Bridge.Calls.SupportsSpeaker()
-    local selected = resolve_call_provider()
+    local selected = Bridge.Calls.GetProvider()
     return Bridge.Speaker.IsEnabled() and (selected == "yaca" or selected == "saltychat" or selected == "pma")
 end
 
 function Bridge.Calls.SupportsMute()
-    return resolve_call_provider() ~= nil
+    return Bridge.Calls.GetProvider() ~= nil
+end
+
+local sky_calls = {}
+
+local function set_sky_call(player_source, channel)
+    local called, ok, reason = pcall(function()
+        return exports.sky_voice:setPlayerCall(player_source, channel)
+    end)
+    if not called or not ok then
+        Bridge.Debug("error", "[sky_phone] Sky Voice call assignment failed: %s", tostring(called and reason or ok))
+        return false
+    end
+    return true
+end
+
+local function release_sky_call(player_source, channel)
+    if GetResourceState("sky_voice") ~= "started" then return end
+    local state = exports.sky_voice:getPlayerVoiceState(player_source)
+    if state and state.call == channel then set_sky_call(player_source, 0) end
 end
 
 -- SaltyChat's alive export controls general speech, not just the telephone.
@@ -136,7 +97,17 @@ AddEventHandler("onResourceStop", function(resource)
 end)
 
 function Bridge.Calls.Start(identifier, player_handles, channel)
-    local selected = resolve_call_provider()
+    local selected = Bridge.Calls.GetProvider()
+    if selected == "sky" then
+        local caller, recipient = tonumber(player_handles[1]), tonumber(player_handles[2])
+        if not caller or not recipient or not set_sky_call(caller, channel) then return false, selected end
+        if not set_sky_call(recipient, channel) then
+            release_sky_call(caller, channel)
+            return false, selected
+        end
+        sky_calls[identifier] = channel
+        return true, selected
+    end
     if selected == "pma" then
         return SkyPhonePmaCalls.Start(identifier, player_handles, channel), selected
     end
@@ -192,7 +163,15 @@ function Bridge.Calls.Start(identifier, player_handles, channel)
 end
 
 function Bridge.Calls.Stop(identifier, player_handles, provider)
-    local selected = provider or resolve_call_provider()
+    local selected = provider or Bridge.Calls.GetProvider()
+    if selected == "sky" then
+        local channel = sky_calls[identifier]
+        sky_calls[identifier] = nil
+        if channel then
+            for _, player in ipairs(player_handles) do release_sky_call(tonumber(player), channel) end
+        end
+        return
+    end
     if selected == "pma" then SkyPhonePmaCalls.Stop(identifier) return end
     if selected == "yaca" then
         if GetResourceState("yaca-voice") ~= "started" then
@@ -247,11 +226,11 @@ function Bridge.Calls.SetSpeaker(player_source, enabled, provider)
     if enabled == true and not Bridge.Speaker.IsEnabled() then
         return false
     end
-    local selected = provider or resolve_call_provider()
+    local selected = provider or Bridge.Calls.GetProvider()
     if selected == "pma" then
         return SkyPhonePmaCalls.Set(tonumber(player_source), "speakers", enabled)
     end
-    local resource_name = call_provider_resources[selected]
+    local resource_name = Bridge.Voice.resources[selected]
     if (selected ~= "yaca" and selected ~= "saltychat")
         or GetResourceState(resource_name) ~= "started"
     then
@@ -280,7 +259,18 @@ function Bridge.Calls.SetSpeaker(player_source, enabled, provider)
 end
 
 function Bridge.Calls.SetMuted(player_source, enabled, provider)
-    local selected = provider or resolve_call_provider()
+    local selected = provider or Bridge.Calls.GetProvider()
+    if selected == "sky" then
+        if GetResourceState("sky_voice") ~= "started" then return false end
+        local called, ok, reason = pcall(function()
+            return exports.sky_voice:setPlayerCallMuted(tonumber(player_source), enabled)
+        end)
+        if not called or not ok then
+            Bridge.Debug("error", "[sky_phone] Sky Voice call mute failed: %s", tostring(called and reason or ok))
+            return false
+        end
+        return true
+    end
     if selected == "pma" then
         return SkyPhonePmaCalls.Set(tonumber(player_source), "muted", enabled)
     end
@@ -306,23 +296,23 @@ function Bridge.Calls.SetMuted(player_source, enabled, provider)
 end
 
 function Bridge.Radio.GetProvider()
-    return resolve_radio_provider()
+    return Bridge.Voice.Resolve(Config.Radio.VoiceProvider)
 end
 
 function Bridge.Radio.SupportsSecondary()
-    local selected = resolve_radio_provider()
-    return Config.Radio.AllowSecondary and (selected == "yaca" or selected == "saltychat")
+    local selected = Bridge.Radio.GetProvider()
+    return Config.Radio.AllowSecondary and (selected == "sky" or selected == "yaca" or selected == "saltychat")
 end
 
 function Bridge.Radio.SupportsSpeaker()
-    return Bridge.Speaker.IsEnabled() and resolve_radio_provider() == "saltychat"
+    return Bridge.Speaker.IsEnabled() and Bridge.Radio.GetProvider() == "saltychat"
 end
 
 function Bridge.Radio.SetPlayerSpeaker(player_source, enabled)
     if enabled == true and not Bridge.Speaker.IsEnabled() then
         return false
     end
-    if resolve_radio_provider() ~= "saltychat" then
+    if Bridge.Radio.GetProvider() ~= "saltychat" then
         return false
     end
 
@@ -342,10 +332,39 @@ function Bridge.Radio.SetPlayerSpeaker(player_source, enabled)
     return true
 end
 
-function Bridge.Radio.DisconnectPlayer(player_source)
-    local selected = resolve_radio_provider()
-    local ok, err = pcall(function()
-        if selected == "pma" then
+function Bridge.Radio.ConnectSkyPlayer(player, primary, secondary)
+    local called, ok, reason = pcall(function()
+        local voice = exports.sky_voice
+        local previous = voice:getPlayerVoiceState(player)
+        local joined, failure = voice:setPlayerRadio(player, primary)
+        if not joined then return false, failure end
+        joined, failure = voice:setPlayerSecondaryRadio(player, secondary)
+        if joined then return true end
+
+        local restored = voice:setPlayerRadio(player, previous and previous.radio or 0)
+        if restored then restored = voice:setPlayerSecondaryRadio(player, previous and previous.secondary_radio or 0) end
+        if not restored then
+            Bridge.Debug("error", "[sky_phone] Could not restore the previous Sky Voice radio channels.")
+        end
+        return false, failure
+    end)
+    if not called or not ok then
+        Bridge.Debug("error", "[sky_phone] Sky Voice radio assignment failed: %s", tostring(called and reason or ok))
+        return false
+    end
+    return true
+end
+
+function Bridge.Radio.DisconnectPlayer(player_source, provider)
+    local selected = provider or Bridge.Radio.GetProvider()
+    local ok, result = pcall(function()
+        if selected == "sky" then
+            if GetResourceState("sky_voice") ~= "started" then return true end
+            local voice = exports.sky_voice
+            local secondary = voice:setPlayerSecondaryRadio(tonumber(player_source), 0)
+            local primary = voice:setPlayerRadio(tonumber(player_source), 0)
+            return secondary and primary
+        elseif selected == "pma" then
             exports["pma-voice"]:setPlayerRadio(tonumber(player_source), 0)
         elseif selected == "saltychat" then
             exports.saltychat:SetPlayerRadioSpeaker(tonumber(player_source), false)
@@ -356,6 +375,6 @@ function Bridge.Radio.DisconnectPlayer(player_source)
             exports["yaca-voice"]:setPlayerRadioChannel(tonumber(player_source), 2, "0")
         end
     end)
-    if not ok then Bridge.Debug("error", "[sky_phone] Radio disconnect failed: %s", tostring(err)) end
-    return ok
+    if not ok or result == false then Bridge.Debug("error", "[sky_phone] Radio disconnect failed: %s", tostring(result)) end
+    return ok and result ~= false
 end

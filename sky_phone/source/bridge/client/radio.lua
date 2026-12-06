@@ -1,45 +1,11 @@
 local provider
 local configured_voice_provider = Config.Radio.VoiceProvider
-local provider_resources = {
-    yaca = "yaca-voice",
-    pma = "pma-voice",
-    saltychat = "saltychat",
-}
-local provider_aliases = {
-    ["yaca-voice"] = "yaca",
-    ["pma-voice"] = "pma",
-    salty = "saltychat",
-}
-
 local function resolve_provider()
-    if provider and GetResourceState(provider_resources[provider]) == "started" then
+    if provider and GetResourceState(Bridge.Voice.resources[provider]) == "started" then
         return provider
     end
-    provider = nil
-
-    local configured = Config.Radio.VoiceProvider
-    if configured ~= "auto" then
-        local selected = provider_aliases[configured] or configured
-        if provider_resources[selected] and GetResourceState(provider_resources[selected]) == "started" then
-            provider = selected
-            return provider
-        end
-        return nil
-    end
-
-    local providers = {
-        { name = "yaca", resource = "yaca-voice" },
-        { name = "pma", resource = "pma-voice" },
-        { name = "saltychat", resource = "saltychat" },
-    }
-    for _, candidate in ipairs(providers) do
-        if GetResourceState(candidate.resource) == "started" then
-            provider = candidate.name
-            return provider
-        end
-    end
-
-    return nil
+    provider = Bridge.Voice.Resolve(Config.Radio.VoiceProvider)
+    return provider
 end
 
 function Bridge.Radio.GetProvider()
@@ -48,7 +14,7 @@ end
 
 function Bridge.Radio.SupportsSecondary()
     local selected = resolve_provider()
-    return Config.Radio.AllowSecondary and (selected == "yaca" or selected == "saltychat")
+    return Config.Radio.AllowSecondary and (selected == "sky" or selected == "yaca" or selected == "saltychat")
 end
 
 function Bridge.Radio.SupportsSpeaker()
@@ -101,6 +67,7 @@ end
 function Bridge.Radio.Join(primary, secondary)
     if Bridge.PlayerState and Bridge.PlayerState.GetBlockReason() then return false end
     local selected = resolve_provider()
+    if selected == "sky" then return true end -- Assigned by the authorized server callback.
     if selected == "yaca" then
         local voice = exports["yaca-voice"]
         if not Bridge.Yaca.IsEnabled() then
@@ -187,6 +154,8 @@ function Bridge.Radio.SetVolume(volume)
         if Bridge.Radio.SupportsSecondary() then
             exports["yaca-voice"]:changeRadioChannelVolumeRaw(2, volume / 100)
         end
+    elseif selected == "sky" then
+        return exports.sky_voice:setRadioVolume(volume)
     elseif selected == "pma" then
         exports["pma-voice"]:setRadioVolume(volume)
     elseif selected == "saltychat" then

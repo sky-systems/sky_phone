@@ -7,6 +7,26 @@ Bridge.Inventory = Bridge.Inventory or {}
 Bridge.Radio = Bridge.Radio or {}
 Bridge.Normalize = Bridge.Normalize or {}
 Bridge.Speaker = Bridge.Speaker or {}
+Bridge.Voice = {
+    resources = { yaca = "yaca-voice", pma = "pma-voice", saltychat = "saltychat", sky = "sky_voice" }
+}
+
+local voice_aliases = { ["yaca-voice"] = "yaca", ["pma-voice"] = "pma", salty = "saltychat" }
+local voice_order = { "yaca", "pma", "saltychat" }
+
+local function started_voice(provider)
+    if provider == "pma" and GetResourceState("sky_voice") == "started" then return "sky" end
+    local resource = Bridge.Voice.resources[provider]
+    if resource and GetResourceState(resource) == "started" then return provider end
+end
+
+function Bridge.Voice.Resolve(configured)
+    if configured ~= "auto" then return started_voice(voice_aliases[configured] or configured) end
+    for _, provider in ipairs(voice_order) do
+        local selected = started_voice(provider)
+        if selected then return selected end
+    end
+end
 
 function Bridge.Normalize.FiniteNumber(value)
     local number = tonumber(value)

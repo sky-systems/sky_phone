@@ -387,8 +387,12 @@ RegisterNUICallback("radio:set-volume", function(data, cb)
         cb({ success = false, error = "invalid_volume" })
         return
     end
-    current_volume = math.max(0, math.min(100, math.floor(volume + 0.5)))
-    Bridge.Radio.SetVolume(current_volume)
+    volume = math.max(0, math.min(100, math.floor(volume + 0.5)))
+    if Bridge.Radio.SetVolume(volume) == false then
+        cb({ success = false, error = "voice_unavailable" })
+        return
+    end
+    current_volume = volume
     cb({ success = true, data = { volume = current_volume } })
 end)
 
@@ -481,17 +485,25 @@ end)
 -- pma-voice notifies the speaker locally and everyone else over the net.
 -- The sender is excluded from setTalkingOnRadio, so radioActive is required.
 AddEventHandler("pma-voice:radioActive", function(talking)
-    if Bridge.Radio.GetProvider() ~= "pma" or current_primary <= 0 then
+    local provider = Bridge.Radio.GetProvider()
+    if (provider ~= "pma" and provider ~= "sky") or current_primary <= 0 then
         return
     end
     set_hud_talking(GetPlayerServerId(PlayerId()), talking == true, 1)
 end)
 
 RegisterNetEvent("pma-voice:setTalkingOnRadio", function(player_id, talking)
-    if Bridge.Radio.GetProvider() ~= "pma" or current_primary <= 0 then
+    local provider = Bridge.Radio.GetProvider()
+    if (provider ~= "pma" and provider ~= "sky") or current_primary <= 0 then
         return
     end
     set_hud_talking(player_id, talking == true, 1)
+end)
+
+RegisterNetEvent("sky_voice:member", function(kind, room, player_id, active)
+    if source ~= 65535 or kind ~= "radio" or current_secondary <= 0 or current_secondary ~= room
+        or Bridge.Radio.GetProvider() ~= "sky" then return end
+    set_hud_talking(player_id, active == true, 2)
 end)
 
 AddEventHandler("sky_phone:client:nuiReady", function()

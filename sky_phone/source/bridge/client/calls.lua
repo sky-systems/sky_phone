@@ -1,44 +1,14 @@
-local provider_resources = {
-    yaca = "yaca-voice",
-    pma = "pma-voice",
-    saltychat = "saltychat",
-}
-local provider_aliases = {
-    ["yaca-voice"] = "yaca",
-    ["pma-voice"] = "pma",
-    salty = "saltychat",
-}
-
-local function resolve_provider()
-    local configured = tostring(Config.Calls.VoiceProvider or "")
-    if configured == "auto" then
-        for _, candidate in ipairs({ "yaca", "pma", "saltychat" }) do
-            if GetResourceState(provider_resources[candidate]) == "started" then
-                return candidate
-            end
-        end
-        return nil
-    end
-
-    local selected = provider_aliases[configured] or configured
-    local resource_name = provider_resources[selected]
-    if resource_name and GetResourceState(resource_name) == "started" then
-        return selected
-    end
-    return nil
-end
-
 function Bridge.Calls.GetProvider()
-    return resolve_provider()
+    return Bridge.Voice.Resolve(Config.Calls.VoiceProvider)
 end
 
 function Bridge.Calls.SupportsSpeaker()
-    local selected = resolve_provider()
+    local selected = Bridge.Calls.GetProvider()
     return Bridge.Speaker.IsEnabled() and (selected == "yaca" or selected == "saltychat" or selected == "pma")
 end
 
 function Bridge.Calls.SupportsMute()
-    return resolve_provider() ~= nil
+    return Bridge.Calls.GetProvider() ~= nil
 end
 
 -- Global microphone mute for PMA, kept entirely inside sky_phone. Incoming audio
@@ -72,7 +42,7 @@ local function set_pma_muted(enabled)
 end
 
 function Bridge.Calls.Join(channel)
-    local selected = resolve_provider()
+    local selected = Bridge.Calls.GetProvider()
     if selected == "pma" then
         local call_channel = tonumber(channel) or 0
         if call_channel <= 0 then
@@ -83,8 +53,8 @@ function Bridge.Calls.Join(channel)
         return true
     end
 
-    if selected == "yaca" or selected == "saltychat" then
-        -- Yaca and SaltyChat call membership is owned by the server bridge.
+    if selected == "sky" or selected == "yaca" or selected == "saltychat" then
+        -- Call membership is owned by the server bridge.
         return true
     end
 
@@ -99,13 +69,13 @@ end
 
 function Bridge.Calls.Leave()
     set_pma_muted(false)
-    if resolve_provider() == "pma" then
+    if Bridge.Calls.GetProvider() == "pma" then
         exports["pma-voice"]:setCallChannel(0)
     end
 end
 
 RegisterNetEvent("sky_phone:calls:pma-muted", function(enabled)
-    if type(enabled) ~= "boolean" or resolve_provider() ~= "pma" then return end
+    if type(enabled) ~= "boolean" or Bridge.Calls.GetProvider() ~= "pma" then return end
     set_pma_muted(enabled)
 end)
 AddEventHandler("onClientResourceStop", function(resource)
