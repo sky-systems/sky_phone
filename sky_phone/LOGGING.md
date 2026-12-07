@@ -126,8 +126,8 @@ apply even when the main Phone Configurator is in file mode.
 
 - Edit the logging toggle, webhook name, avatar URL, queue limit and retry limit.
 - In **General settings**, enable **Show camera photos without log text** to
-  show each successful Camera photo as an image in its **Media uploads** admin
-  webhook. The file setting is `CameraPhotoImageOnly` in `config/WebHooks.lua`
+  show successful FiveManage Camera photos as images in the **Media uploads**
+  admin webhook. The file setting is `CameraPhotoImageOnly` in `config/WebHooks.lua`
   and defaults to `false`.
 - Edit the public app icons, Sky footer logo and maximum video attachment size.
 - Select **Admin logs** or **Public player info** before editing destinations.
