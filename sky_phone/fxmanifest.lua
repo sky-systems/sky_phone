@@ -1,5 +1,5 @@
 fx_version 'cerulean'
-game 'gta5'
+games { 'gta5', 'gta5enhanced' }
 node_version '22'
 use_experimental_fxv2_oal 'yes'
 
@@ -102,6 +102,7 @@ server_scripts {
     'source/bridge/server/database.lua',
     'source/bridge/server/migrations.lua',
     'source/server/phone_configurator_schema.lua',
+    'source/server/media_provider_config.lua',
     'source/server/logging.lua',
     'source/server/logging_format.lua',
     'source/server/logging_media.lua',
@@ -150,7 +151,6 @@ server_scripts {
     'source/server/notifications.lua',
     'source/shared/public_api.lua',
     'source/server/public_api.lua',
-    'source/server/media_provider_config.lua',
     'source/server/media_import.lua',
     'source/server/media_import/fivemanage.lua',
     'source/server/media_import/manifest.lua',
@@ -208,7 +208,6 @@ files {
     'data/handling.meta',
     'data/vehicles.meta',
     'data/carvariations.meta',
-    'stream/sky_phone_cell_towers.ytyp',
 }
 
 data_file 'VEHICLE_LAYOUTS_FILE' 'data/vehiclelayouts.meta'

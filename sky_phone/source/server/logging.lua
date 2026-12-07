@@ -174,7 +174,7 @@ deliver = function(url, queue)
             seconds = seconds or header(headers, "retry-after") or 1
             if seconds ~= seconds then seconds = 1 end
             delay = math.max(1000, math.min(3600000, math.ceil(seconds * 1000)))
-            if ok and type(response) == "table" and response.global then
+            if ok and type(response) == "table" and response["global"] then
                 global_retry_at = GetGameTimer() + delay
             end
         elseif retry then

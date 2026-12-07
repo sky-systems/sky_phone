@@ -1255,6 +1255,12 @@ const adminPanelFallbackLocales = {
       RadiusEnabled: 'Show radius',
       Radius: 'Radius (metres)',
     },
+    mediaProviderLabel: 'Media upload provider',
+    customMediaProviderLabel: 'Custom',
+    customMediaHostLabels: {
+      AllowedApiHosts: 'Allowed API hosts',
+      AllowedMediaHosts: 'Allowed media hosts',
+    },
     descriptions: {
       citywarnPublishers:
         'Choose which jobs may publish CityWarn warnings. Enter the internal job name, for example mechanic, and click Add job. Set its permissions, then save with the green check.',
@@ -1358,10 +1364,24 @@ const adminPanelFallbackLocales = {
         'API key from developers.giphy.com → Dashboard → Create an API Key. Paste your own key, not the website URL. Used for GIF search; it does not enable photo imports.',
       gifRating:
         'Maximum GIPHY content rating. Enter g, pg, pg-13 or r. Example: pg-13.',
+      mediaProvider:
+        'Choose the service for camera photos, videos and voice memo uploads. Enter its credentials in the matching section.',
       fiveManageApiKey:
-        'Create a token with Media access in the FiveManage dashboard → Tokens and paste it here. Required for camera uploads and FiveManage import sources, including external links imported through that source.',
+        'Create a token with Media access under Tokens in the FiveManage dashboard.',
       fiveManageBaseUrl:
-        'FiveManage API endpoint, not an image link. Normally keep https://api.fivemanage.com/api/v3/file. Paste the image URL in Photos → Import instead.',
+        'HTTPS base URL of the FiveManage V3 file API. The default is https://api.fivemanage.com/api/v3/file.',
+      qboxMediaApiKey:
+        'Create a Qbox CDN API key with permission for images, videos and audio. Allow deletion to remove files from the CDN when they are deleted in the phone.',
+      qboxMediaBaseUrl:
+        'HTTPS base URL of the Qbox CDN file API. The default is https://api.qbox.re/v1/file.',
+      customMediaApiKey:
+        'Enter the media API token issued by your compatible provider.',
+      customMediaBaseUrl:
+        'Enter the HTTPS base URL of your FiveManage V3-compatible file API, for example https://api.example.com/api/v3/file.',
+      customAllowedApiHosts:
+        'Add the exact hostname of the presigned upload URL from your provider, for example upload.example.com. Enter only the hostname.',
+      customAllowedMediaHosts:
+        'Add the exact hostname of the returned media URL, for example cdn.example.com. Discord video attachments also use this list. Enter only the hostname.',
       importEnabled:
         'Allows imports of external HTTPS images and videos in Photos. The import button appears only when at least one enabled, valid source under Websites is accessible to the player.',
       importWebsites:
@@ -5825,7 +5845,7 @@ const defaultLocales: LocaleTree = {
         media_provider_rate_limited:
           'The camera upload service is busy. Try again shortly.',
         media_provider_unauthorized:
-          'The configured FiveManage API key was rejected.',
+          'The media provider rejected the configured API key.',
         missing_config: 'Camera uploads are not configured.',
         microphone_unavailable:
           'Allow microphone access or mute the microphone before recording.',
@@ -6268,7 +6288,7 @@ const defaultLocales: LocaleTree = {
         media_provider_rate_limited:
           'The voice memo upload service is busy. Try again shortly.',
         media_provider_unauthorized:
-          'The configured FiveManage API key was rejected.',
+          'The media provider rejected the configured API key.',
         missing_config: 'Voice memo uploads are not configured.',
         operation_in_progress: 'Finish the current recording first.',
         owner_changed: 'The active phone changed while saving the memo.',
