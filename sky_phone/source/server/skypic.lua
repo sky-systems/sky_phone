@@ -2746,34 +2746,51 @@ Bridge.Callbacks.Register("sky_phone:skypic:report-spotlight", function(source, 
     return { success = true }
 end)
 
+local cleanup_batch_size = 250
+local message_cleanup_filter = [[
+    `deleted_at` IS NOT NULL
+    OR (`sender_deleted_at` IS NOT NULL AND `recipient_deleted_at` IS NOT NULL)
+    OR (`message_type` IN ('snap_photo','snap_video')
+        AND `expires_at` IS NOT NULL AND `expires_at` <= CURRENT_TIMESTAMP(6))
+    OR (`message_type` = 'text' AND `saved_at` IS NULL
+        AND `expires_at` IS NOT NULL AND `expires_at` <= CURRENT_TIMESTAMP(6))
+]]
+local post_cleanup_filter = "`status` = 'removed' OR `expires_at` <= CURRENT_TIMESTAMP(6)"
+
+local function cleanup_batch(table_name, filter)
+    local candidates = Bridge.Database.Query(
+        ("SELECT `id` FROM `%s` WHERE (%s) LIMIT ?"):format(table_name, filter),
+        { cleanup_batch_size }
+    )
+    if #candidates == 0 then return end
+
+    local ids, placeholders = {}, {}
+    for index, row in ipairs(candidates) do
+        ids[index] = row.id
+        placeholders[index] = "?"
+    end
+
+    -- A message can be saved after selection. Check its current eligibility when deleting it.
+    Bridge.Database.Query(
+        ("DELETE FROM `%s` WHERE `id` IN (%s) AND (%s)"):format(table_name, table.concat(placeholders, ", "), filter),
+        ids
+    )
+end
+
 CreateThread(function()
     while true do
         Wait(limit("CleanupIntervalSeconds", 45) * 1000)
         if not SkyPhoneAppDatabase or SkyPhoneAppDatabase.Enabled("skypic") then
-        Bridge.Database.Query([[
-            DELETE FROM `sky_phone_skypic_messages`
-            WHERE `deleted_at` IS NOT NULL
-                OR (`sender_deleted_at` IS NOT NULL AND `recipient_deleted_at` IS NOT NULL)
-                OR (`message_type` IN ('snap_photo','snap_video')
-                    AND `expires_at` IS NOT NULL AND `expires_at` <= CURRENT_TIMESTAMP(6))
-                OR (`message_type` = 'text' AND `saved_at` IS NULL
-                    AND `expires_at` IS NOT NULL AND `expires_at` <= CURRENT_TIMESTAMP(6))
-        ]], {})
-        Bridge.Database.Query([[
-            DELETE FROM `sky_phone_skypic_stories`
-            WHERE `status` = 'removed' OR `expires_at` <= CURRENT_TIMESTAMP(6)
-        ]], {})
-        Bridge.Database.Query([[
-            DELETE FROM `sky_phone_skypic_spotlights`
-            WHERE `status` = 'removed' OR `expires_at` <= CURRENT_TIMESTAMP(6)
-        ]], {})
-        Bridge.Database.Query([[
-            UPDATE `sky_phone_skypic_friendships`
-            SET `streak_count` = 0
-            WHERE `status` = 'accepted' AND `streak_count` > 0
-                AND (`streak_updated_on` IS NULL
-                    OR `streak_updated_on` < DATE_SUB(UTC_DATE(), INTERVAL 1 DAY))
-        ]], {})
+            cleanup_batch("sky_phone_skypic_messages", message_cleanup_filter)
+            cleanup_batch("sky_phone_skypic_stories", post_cleanup_filter)
+            cleanup_batch("sky_phone_skypic_spotlights", post_cleanup_filter)
+            Bridge.Database.Query([[
+                UPDATE `sky_phone_skypic_friendships`
+                SET `streak_count` = 0
+                WHERE `status` = 'accepted' AND `streak_count` > 0
+                    AND (`streak_updated_on` IS NULL
+                        OR `streak_updated_on` < DATE_SUB(UTC_DATE(), INTERVAL 1 DAY))
+            ]], {})
         end
     end
 end)

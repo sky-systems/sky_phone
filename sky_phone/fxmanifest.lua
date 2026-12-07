@@ -1,5 +1,5 @@
 fx_version 'cerulean'
-game 'gta5'
+games { 'gta5', 'gta5enhanced' }
 node_version '22'
 use_experimental_fxv2_oal 'yes'
 
@@ -208,7 +208,6 @@ files {
     'data/handling.meta',
     'data/vehicles.meta',
     'data/carvariations.meta',
-    'stream/sky_phone_cell_towers.ytyp',
 }
 
 data_file 'VEHICLE_LAYOUTS_FILE' 'data/vehiclelayouts.meta'
