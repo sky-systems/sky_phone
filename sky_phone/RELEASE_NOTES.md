@@ -1,3 +1,45 @@
+# Sky Phone 1.7.0
+
+> [!WARNING]
+> **For server installation, download [sky_phone-1.7.0.zip](https://github.com/sky-systems/sky_phone/releases/download/1.7.0/sky_phone-1.7.0.zip) under Assets.**
+> The GitHub source archives require a separate frontend build.
+
+## Changes
+
+- Choose FiveManage, Qbox CDN or a FiveManage V3-compatible custom provider for Camera photos, videos and Voice Memos. The phone remembers the provider for each upload so it can delete the file from the original service.
+- Enable image-only Discord embeds for FiveManage Camera photos in the **Media uploads** admin webhook. This setting defaults to off.
+- Run Sky Phone on FiveM Enhanced with Lua 5.5 and matching phone, cell tower and KnoWay assets. The release includes the Legacy assets as well.
+- Clean up expired SkyPic messages, stories and spotlights in smaller database batches.
+
+## Update from 1.6.3
+
+For older installations, follow the intervening update instructions below first.
+
+1. Schedule maintenance. Stop resources that use Sky Phone, then stop `sky_phone`. Back up the installed `sky_phone` folder and database.
+2. Extract **sky_phone-1.7.0.zip**. Replace the complete `source/` directory and copy `fxmanifest.lua`, `LOGGING.md`, `RELEASE_NOTES.md` and `SOURCE.txt` into your installed `sky_phone` folder. Copy the complete `stream_enhanced/` folder next to `stream/`.
+3. Replace `config/locales/de.lua` and `config/locales/en.lua` with the bundled versions. For customized translations, carry your wording into the new files so they include the new media provider and webhook labels.
+4. In file mode, open your existing `config/media.lua`. Copy the `Provider` field above `FiveManage` and the `Qbox` and `Custom` blocks between `FiveManage` and `Import` from the bundled file. Keep your existing provider keys and import settings. Copy `CameraPhotoImageOnly = false` after `Enabled` in your existing `config/WebHooks.lua` if you manage webhook settings in that file.
+5. Run `refresh`, start `sky_phone` and restart the resources that use it in their usual order. On startup, the phone adds `sky_phone_media.upload_provider` to existing databases and assigns FiveManage to existing rows. The bundled `sql/install.sql` includes the column for fresh installations.
+6. Take a Camera photo and play back a short Voice Memo to check your active provider. On Enhanced, verify that the phone prop and any enabled physical cell towers appear.
+
+## Optional settings
+
+- With the Phone Configurator enabled, open `/phonepanel` → **Phone configurator** → **Media** → **General** to choose a provider. Set its credentials in the matching section and save with the checkmark. In file mode, set `Config.Media.Provider` to `fivemanage`, `qbox` or `custom`, fill in the matching section in `config/media.lua`, then restart `sky_phone`. Keep credentials for earlier providers configured if the phone still needs to delete files from them.
+- Give your [Qbox CDN API key](https://docs.qbox.re/dashboard/cdn) access to the media types you use. Enable deletion on the key if the phone should remove files from the CDN. For a custom provider, use an HTTPS FiveManage V3-compatible file endpoint and enter the exact hostnames in `AllowedApiHosts` and `AllowedMediaHosts`.
+- In `/phonepanel` → **Webhooks** → **General settings**, enable **Show camera photos without log text** to send FiveManage Camera photos as image-only embeds. Set the **Media uploads** destination under **Admin logs**. In the file, the setting is `CameraPhotoImageOnly`.
+
+## Changed shipped files
+
+- `fxmanifest.lua`, `LOGGING.md`, `RELEASE_NOTES.md` and `SOURCE.txt`
+- `config/media.lua`, `config/WebHooks.lua` and `config/locales/{de,en}.lua`
+- `source/server/{db_migrate,finance_providers,logging,logging_media,logging_settings,media,media_provider_config,memos,phone_configurator,skypic}.lua`
+- `source/shared/config_default.lua` and the rebuilt `source/html/`
+- `sql/install.sql` and the complete `stream_enhanced/` directory
+
+[All changes since 1.6.3](https://github.com/sky-systems/sky_phone/compare/1.6.3...1.7.0)
+
+---
+
 # Sky Phone 1.6.3
 
 > [!WARNING]
