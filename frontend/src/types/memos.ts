@@ -40,6 +40,7 @@ export type MemoUploadReady = {
   requestId: string
   correlationId: string
   presignedUrl: string
+  uploadFilename?: string
   uploadTimeoutMs?: number
 }
 

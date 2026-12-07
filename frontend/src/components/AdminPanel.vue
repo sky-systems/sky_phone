@@ -56,7 +56,7 @@ import type {
   AdminDevice,
 } from '@/types/admin'
 import type { LaunchablePhoneAppDefinition } from '@/types/apps'
-import { SkyButton, SkyProvider } from '@/ui'
+import { SkyButton, SkyField, SkyProvider } from '@/ui'
 import { GENERAL_CONFIGURATOR_GROUPS } from '@/utils/adminConfiguratorGeneral'
 import {
   configuratorPathName,
@@ -138,6 +138,15 @@ const playerQuery = ref('')
 const appQuery = ref('')
 const configuratorQuery = ref('')
 const configuratorScope = ref<ConfiguratorScope>('config')
+const mediaProviderOptions = computed(() => [
+  { value: 'fivemanage', label: 'FiveManage', section: 'media:FiveManage' },
+  { value: 'qbox', label: 'Qbox CDN', section: 'media:Qbox' },
+  {
+    value: 'custom',
+    label: t('configurator.customMediaProviderLabel'),
+    section: 'media:Custom',
+  },
+])
 const selectedConfiguratorSection = ref('')
 const selectedImei = ref('')
 const drafts = ref<Record<string, Record<string, boolean>>>({})
@@ -455,6 +464,10 @@ function configuratorSectionLabel(section: {
   if (section.id === 'config:Realtime') return phone.t('Realtime.settingsGroup')
   if (section.id === 'config:RealtimeSecrets')
     return phone.t('Realtime.credentialsGroup')
+  const provider = mediaProviderOptions.value.find(
+    (option) => option.section === section.id,
+  )
+  if (provider) return provider.label
   return section.label
 }
 function selectConfiguratorScope(scope: ConfiguratorScope): void {
@@ -568,6 +581,11 @@ const configuratorEditorLabels = computed<AdminConfigEditorLabels>(() => ({
       phone.t(`Cellular.labels.${key}Model`),
     ]),
     ['Garage.VehicleKeySystem', t('configurator.vehicleKeySystemLabel')],
+    ['Provider', t('configurator.mediaProviderLabel')],
+    ...['AllowedApiHosts', 'AllowedMediaHosts'].map((key) => [
+      `Custom.${key}`,
+      t(`configurator.customMediaHostLabels.${key}`),
+    ]),
     [
       'Animations.WorldDisplayEnabled',
       t('configurator.phoneWorldDisplayLabel'),
@@ -1988,8 +2006,21 @@ onBeforeUnmount(() => {
                       <code>{{ field.path }}</code>
                     </span>
 
+                    <SkyField
+                      v-if="field.scope === 'media' && field.path === 'Provider'"
+                      component="div"
+                      variant="control"
+                      type="select"
+                      dropdown
+                      :aria-label="t('configurator.mediaProviderLabel')"
+                      :options="mediaProviderOptions"
+                      :model-value="String(configuratorFieldValue(field) ?? '')"
+                      :disabled="!admin.configurator.enabled || saving"
+                      @update:model-value="updateConfiguratorField(field, $event)"
+                    />
+
                     <span
-                      v-if="field.type === 'boolean'"
+                      v-else-if="field.type === 'boolean'"
                       class="admin-panel-config-toggle"
                     >
                       <input

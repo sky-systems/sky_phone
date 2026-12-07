@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import type { UploadReady } from '@/types/media'
 import { createGameView, type GameView } from '@/utils/gameView'
+import { createMediaUploadForm } from '@/utils/media'
 import {
   bindMediaRecorderError,
   setBoundedMapEntry,
@@ -483,8 +484,7 @@ async function uploadReady(ready: UploadReady): Promise<void> {
     type: ready.mediaType,
   })
 
-  const form = new FormData()
-  form.append('file', blob, fileName)
+  const form = createMediaUploadForm(blob, fileName, ready.uploadFilename)
   const controller = new AbortController()
   const timeout = window.setTimeout(
     () => controller.abort(),
@@ -500,7 +500,7 @@ async function uploadReady(ready: UploadReady): Promise<void> {
     })
     debugStatus = response.status
     debugStage = 'provider_response'
-    console.info('[Sky Phone Media] FiveManage upload responded.', {
+    console.info('[Sky Phone Media] Upload provider responded.', {
       correlationId: ready.correlationId,
       status: response.status,
     })
@@ -513,7 +513,11 @@ async function uploadReady(ready: UploadReady): Promise<void> {
       url?: string
     }
     const uploaded = body.data ?? body
-    if (!response.ok || !uploaded.id || !uploaded.url) {
+    if (
+      !response.ok ||
+      !uploaded.url ||
+      (!uploaded.id && !ready.uploadFilename)
+    ) {
       throw new Error(
         (typeof body.error === 'string' && body.error) ||
           (typeof body.message === 'string' && body.message) ||

@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS `sky_phone_media` (
     `media_type` ENUM('photo', 'video', 'audio') NOT NULL,
     `mime_type` VARCHAR(120) NULL,
     `origin` ENUM('phone_upload', 'website_import') NOT NULL DEFAULT 'phone_upload',
+    `upload_provider` ENUM('fivemanage', 'qbox', 'custom') NOT NULL DEFAULT 'fivemanage',
     `source_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     `verified_at` DATETIME NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

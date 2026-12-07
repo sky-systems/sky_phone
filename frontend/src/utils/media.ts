@@ -7,6 +7,21 @@ import type {
 
 export const MEDIA_PAGE_SIZE = 30
 
+export function createMediaUploadForm(
+  file: Blob,
+  filename: string,
+  uploadFilename?: string,
+): FormData {
+  const form = new FormData()
+  if (uploadFilename) {
+    const extension = filename.split('.').at(-1)
+    filename = `${uploadFilename}.${extension}`
+    form.append('filename', filename)
+  }
+  form.append('file', file, filename)
+  return form
+}
+
 export function isMediaType(value: unknown): value is MediaType {
   return value === 'photo' || value === 'video'
 }
