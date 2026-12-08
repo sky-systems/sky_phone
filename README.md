@@ -97,8 +97,8 @@ Snake advances one level every 10 points, cycles through six food appearances, a
 | --- | --- |
 | **Frameworks** | ESX Legacy, QBCore, Qbox |
 | **Inventories** | ak47_inventory, codem-inventory, core_inventory, jaksam_inventory, jpr-inventory, lj-inventory, mf-inventory, one_inventory, origen_inventory, ox_inventory, ps-inventory, qb-inventory, qs-inventory, smx-inventory, tgiann-inventory, hex_4_inventory, and native ESX inventory |
-| **Calls** | YACA, PMA Voice, SaltyChat |
-| **Radio** | YACA, PMA Voice, SaltyChat |
+| **Calls** | YACA, PMA Voice, Sky Voice, SaltyChat |
+| **Radio** | YACA, PMA Voice, Sky Voice, SaltyChat |
 | **Housing** | RTX Housing, Quasar Housing, TGIANN House, VMS Housing, RX Housing, NoLag Properties, SN Properties, ESX Property, qbx_properties, TK Housing |
 | **Garages** | Built-in/custom data and a broad set of popular garage providers configured through the bridge |
 | **Custom app contracts** | Sky Phone, LB Phone, 17Movement, High Phone, Quasar Smartphone, YSeries |
@@ -856,6 +856,10 @@ Restart Sky Phone after adding files. A frontend rebuild is not required.
 Players may also add public YouTube video links to their personal music library.
 
 ## Voice and Radio
+
+Start the voice resource before `sky_phone`. Calls and radio default to `auto` and check Sky Voice, PMA Voice, YACA, then SaltyChat. Select `sky` in `Config.Calls.VoiceProvider` and `Config.Radio.VoiceProvider` to choose Sky Voice explicitly. Existing `pma` configurations recognize Sky Voice when it replaces PMA Voice. The server assigns both call participants and the approved radio frequencies. Sky Voice supports call microphone mute and a receive-only secondary radio.
+
+On FiveM Enhanced, calls and radio use the channel modes and ranges set in Sky Voice. Spatial playback is positional and range-limited within the channel. The Phone speaker button is available for YACA, PMA Voice and SaltyChat. [Sky Voice channel modes](https://www.sky-systems.net/docs/scripts/voice-system/api/channel-modes)
 
 ### Calls
 

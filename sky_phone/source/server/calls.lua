@@ -170,6 +170,7 @@ local function call_payload(call, source, state, channel)
     local mute_supported = call.voice_provider == "yaca"
         or call.voice_provider == "saltychat"
         or call.voice_provider == "pma"
+        or call.voice_provider == "sky"
         or (not call.voice_provider and Bridge.Calls.SupportsMute())
     local payload = {
         id = call.id,
@@ -1865,7 +1866,7 @@ Bridge.Callbacks.Register("sky_phone:calls:set-muted", function(source, data)
         return { success = false, error = "call_not_found" }
     end
     if call.voice_provider ~= "yaca" and call.voice_provider ~= "saltychat"
-        and call.voice_provider ~= "pma" then
+        and call.voice_provider ~= "pma" and call.voice_provider ~= "sky" then
         return { success = false, error = "mute_unsupported" }
     end
     if not Bridge.Calls.SetMuted(source, data.enabled, call.voice_provider) then
@@ -2062,12 +2063,13 @@ AddEventHandler("playerDropped", function()
 end)
 
 AddEventHandler("onResourceStop", function(resource_name)
-    if resource_name ~= GetCurrentResourceName() then
+    local phone_stopping = resource_name == GetCurrentResourceName()
+    if not phone_stopping and resource_name ~= "sky_voice" then
         return
     end
     local call_ids = {}
-    for call_id in pairs(calls) do
-        call_ids[#call_ids + 1] = call_id
+    for call_id, call in pairs(calls) do
+        if phone_stopping or call.voice_provider == "sky" then call_ids[#call_ids + 1] = call_id end
     end
     for _, call_id in ipairs(call_ids) do
         finish_call(calls[call_id], "disconnected")

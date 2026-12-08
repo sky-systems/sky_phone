@@ -4,6 +4,7 @@ local joined_at = {}
 local last_requests = {}
 local speaker_states = {}
 local connection_versions = {}
+local sky_joining = {}
 
 local function access_error(source)
     if SkyPhoneAppDatabase and not SkyPhoneAppDatabase.Enabled("radio") then
@@ -297,7 +298,7 @@ local function force_disconnect(source, reason)
     speaker_states[source] = nil
     local was_connected = channels[source] ~= nil
     if was_connected then
-        Bridge.Radio.DisconnectPlayer(source)
+        Bridge.Radio.DisconnectPlayer(source, channels[source].provider)
         remove_from_channels(source)
     end
     TriggerClientEvent("sky_phone:radio:disconnected", source, { reason = reason })
@@ -376,7 +377,7 @@ end)
 
 Bridge.Callbacks.Register("sky_phone:radio:connect", function(source, data)
     if type(data) ~= "table" then return { success = false, error = "invalid_request" } end
-    if rate_limited(source, "connect", 500) then
+    if sky_joining[source] or rate_limited(source, "connect", 500) then
         return { success = false, error = "rate_limited" }
     end
     local reason = access_error(source)
@@ -410,9 +411,21 @@ Bridge.Callbacks.Register("sky_phone:radio:connect", function(source, data)
     if reason or version ~= connection_versions[source] then
         return { success = false, error = reason or "request_cancelled" }
     end
+    local provider = Bridge.Radio.GetProvider()
+    if provider == "sky" then
+        sky_joining[source] = true
+        local joined = Bridge.Radio.ConnectSkyPlayer(source, primary, secondary)
+        sky_joining[source] = nil
+        local same_player = Bridge.Framework.GetIdentifier(source) == identifier
+        if not same_player or version ~= connection_versions[source] then
+            if joined and same_player and not channels[source] then Bridge.Radio.DisconnectPlayer(source, provider) end
+            return { success = false, error = "request_cancelled" }
+        end
+        if not joined then return { success = false, error = "voice_unavailable" } end
+    end
     local previous = channels[source]
     local previous_set = frequency_set(previous)
-    channels[source] = { primary = primary, secondary = secondary }
+    channels[source] = { primary = primary, secondary = secondary, provider = provider }
     joined_at[source] = os.time()
 
     profile.primaryFrequency = primary
@@ -465,7 +478,7 @@ end)
 
 Bridge.Callbacks.Register("sky_phone:radio:disconnect", function(source)
     connection_versions[source] = (connection_versions[source] or 0) + 1
-    if channels[source] then Bridge.Radio.DisconnectPlayer(source) end
+    if channels[source] then Bridge.Radio.DisconnectPlayer(source, channels[source].provider) end
     if speaker_states[source] then
         Bridge.Radio.SetPlayerSpeaker(source, false)
     end
@@ -600,8 +613,17 @@ AddEventHandler("playerDropped", function()
 end)
 
 AddEventHandler("onResourceStop", function(resource_name)
+    if resource_name == "sky_voice" then
+        for player_source, channel in pairs(channels) do
+            if channel.provider == "sky" then force_disconnect(player_source, "voice_unavailable") end
+        end
+        return
+    end
     if resource_name ~= GetCurrentResourceName() then
         return
+    end
+    for player_source, channel in pairs(channels) do
+        if channel.provider == "sky" then Bridge.Radio.DisconnectPlayer(player_source, channel.provider) end
     end
     for player_source, enabled in pairs(speaker_states) do
         if enabled then

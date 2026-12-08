@@ -114,6 +114,7 @@ const choices: Record<string, string[]> = {
   ],
   'Calls.VoiceProvider': [
     'auto',
+    'sky',
     'pma',
     'saltychat',
     'yaca',
