@@ -12,16 +12,18 @@ Bridge.Voice = {
 }
 
 local voice_aliases = { ["yaca-voice"] = "yaca", ["pma-voice"] = "pma", salty = "saltychat" }
-local voice_order = { "yaca", "pma", "saltychat" }
+local voice_order = { "sky", "pma", "yaca", "saltychat" }
 
 local function started_voice(provider)
-    if provider == "pma" and GetResourceState("sky_voice") == "started" then return "sky" end
     local resource = Bridge.Voice.resources[provider]
     if resource and GetResourceState(resource) == "started" then return provider end
 end
 
 function Bridge.Voice.Resolve(configured)
-    if configured ~= "auto" then return started_voice(voice_aliases[configured] or configured) end
+    if configured ~= "auto" then
+        local provider = voice_aliases[configured] or configured
+        return (provider == "pma" and started_voice("sky")) or started_voice(provider)
+    end
     for _, provider in ipairs(voice_order) do
         local selected = started_voice(provider)
         if selected then return selected end
