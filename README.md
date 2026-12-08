@@ -5,7 +5,7 @@
 > Extract the release ZIP and copy its complete `sky_phone` folder into your server's `resources` directory. Node.js and pnpm are only needed when [building from source](#frontend-development).
 
 <p align="center">
-  <img src=".github/assets/sky-phone-banner.png" alt="Sky Phone, the free FiveM phone script">
+  <img src=".github/assets/sky-phone-banner.png" alt="Sky Phone – Open Source">
 </p>
 
 <h1 align="center">Sky Phone: Free FiveM Phone Script</h1>
