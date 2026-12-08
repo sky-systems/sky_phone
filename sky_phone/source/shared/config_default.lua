@@ -252,7 +252,7 @@ Config.Speaker = {
 -- also affects proximity/radio. The previous alive state is restored on unmute/end
 -- only if the player is not dead/downed. Yaca uses its phone-specific exports.
 Config.Calls = {
-    VoiceProvider = "pma", -- auto, yaca (alias: yaca-voice), pma (alias: pma-voice), saltychat (alias: salty)
+    VoiceProvider = "pma", -- auto, sky, yaca (alias: yaca-voice), pma (alias: pma-voice), saltychat (alias: salty)
     RingSeconds = 30,
     ContactNameMaxLength = 80,
     ContactNotesMaxLength = 500,
@@ -322,7 +322,7 @@ Config.Radio = {
     -- Checks Config.Phone.Item on join and once per second for connected radio users only.
     -- Losing the last phone disconnects both frequencies, including background radio.
     RequirePhoneItem = true, -- false allows radio without a phone item, including auto-rejoin
-    VoiceProvider = "auto", -- auto, yaca, pma, saltychat
+    VoiceProvider = "auto", -- auto, sky, yaca, pma, saltychat
     DefaultVolume = 50,
     HistoryLimit = 8,
     FrequencyMin = 0.1,

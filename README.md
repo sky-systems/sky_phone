@@ -857,7 +857,9 @@ Players may also add public YouTube video links to their personal music library.
 
 ## Voice and Radio
 
-When Sky Voice replaces PMA, start `sky_voice` before `sky_phone`. The existing `pma` and `auto` choices recognize Sky Voice. The server assigns both call participants and the approved radio frequencies. Sky Voice supports call microphone mute and a receive-only secondary radio. The call speaker option depends on the selected provider.
+When Sky Voice replaces PMA, start `sky_voice` before `sky_phone`. Select `sky` in `Config.Calls.VoiceProvider` and `Config.Radio.VoiceProvider` to choose Sky Voice explicitly. The existing `pma` and `auto` configurations also recognize Sky Voice. The server assigns both call participants and the approved radio frequencies. Sky Voice supports call microphone mute and a receive-only secondary radio.
+
+On FiveM Enhanced, calls and radio use the channel modes and ranges set in Sky Voice. Spatial playback is positional and range-limited within the channel. The Phone speaker button is available for YACA, PMA Voice and SaltyChat. [Sky Voice channel modes](https://www.sky-systems.net/docs/scripts/voice-system/api/channel-modes)
 
 ### Calls
 
