@@ -197,6 +197,7 @@ server_scripts {
 }
 
 files {
+    'config/images/sky_phone_sim_*.png',
     'config/locales/*.lua',
     'source/html/index.html',
     'source/html/display.html',
