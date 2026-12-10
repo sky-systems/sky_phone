@@ -54,42 +54,26 @@ local function join_voice(channel)
     return true
 end
 
-local function request_dial(endpoint, data)
-    local result = Bridge.Callbacks.Trigger(endpoint, data)
-    if not result or not result.success then
-        local call_error = result and result.error or "request_failed"
-        Bridge.Debug("error", "[sky_phone] Call request failed: %s.", tostring(call_error))
-        return false, call_error
-    end
-    local call = result.data
-    if call and call.state ~= "ringing" and call.state ~= "connected" then
-        SendNUIMessage({ type = "call:state", data = call })
-    end
-    return true, nil, call
-end
-
-function SkyPhoneCalls.Dial(phone_number, company, anonymous)
+function SkyPhoneCalls.Dial(phone_number, company)
     if (phone_number ~= nil and (type(phone_number) ~= "string" or phone_number == ""))
         or (company ~= nil and (type(company) ~= "string" or company == ""))
         or (phone_number == nil and company == nil)
-        or (anonymous ~= nil and type(anonymous) ~= "boolean")
-        or (anonymous and company == nil)
     then
         Bridge.Debug("error", "[sky_phone] Rejected invalid call target.")
         return false, "invalid_request"
     end
 
-    local endpoint = anonymous and "sky_phone:calls:dial-anonymous-service" or "sky_phone:calls:dial"
-    return request_dial(endpoint, {
+    local result = Bridge.Callbacks.Trigger("sky_phone:calls:dial", {
         company = company,
         phoneNumber = phone_number,
     })
-end
+    if not result or not result.success then
+        local call_error = result and result.error or "request_failed"
+        Bridge.Debug("error", "[sky_phone] Call request failed: %s.", tostring(call_error))
+        return false, call_error
+    end
 
-function SkyPhoneCalls.DialFromServiceLine(phone_number)
-    if type(phone_number) ~= "string" or phone_number == "" then return false, "invalid_number" end
-    if not SkyPhoneClient.Toggle(true) then return false, "device_not_open" end
-    return request_dial("sky_phone:companies:dial-service-line", { phoneNumber = phone_number })
+    return true
 end
 
 function SkyPhoneCalls.IsActive()
@@ -106,15 +90,6 @@ function SkyPhoneCalls.GetActive()
         payload.elapsedSeconds = (payload.elapsedSeconds or 0) + math.floor(elapsed_ms / 1000)
     end
     return payload
-end
-
-function SkyPhoneCalls.SetAudioControl(action, id, enabled)
-    if type(id) ~= "string" or type(enabled) ~= "boolean" then return false, "invalid_request" end
-    local call = active_call_payload
-    if not call or call.id ~= id or call.state ~= "connected" then return false, "call_not_found" end
-    local result = Bridge.Callbacks.Trigger("sky_phone:calls:" .. action, { id = id, enabled = enabled })
-    if not result or not result.success then return false, result and result.error or "request_failed" end
-    return true, nil, result.data
 end
 
 function SkyPhoneCalls.Answer()

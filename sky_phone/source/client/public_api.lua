@@ -22,9 +22,6 @@ local CLIENT_CAPABILITIES = {
         calls = {
             audio = true,
             company = true,
-            audioControls = true,
-            outboundServiceLine = true,
-            anonymousServiceCalls = true,
             video = false,
         },
         camera = true,
@@ -243,16 +240,9 @@ exports("IsAppDataLoaded", SkyPhoneNavigation.IsDataLoaded)
 exports("IsAppInstalled", SkyPhoneNavigation.IsInstalled)
 
 exports("Dial", SkyPhoneCalls.Dial)
-exports("DialFromServiceLine", SkyPhoneCalls.DialFromServiceLine)
 exports("AnswerCall", SkyPhoneCalls.Answer)
 exports("DeclineCall", SkyPhoneCalls.Decline)
 exports("HangupCall", SkyPhoneCalls.Hangup)
-exports("SetCallMuted", function(id, enabled)
-    return SkyPhoneCalls.SetAudioControl("set-muted", id, enabled)
-end)
-exports("SetCallSpeaker", function(id, enabled)
-    return SkyPhoneCalls.SetAudioControl("set-speaker", id, enabled)
-end)
 exports("TerminateCall", SkyPhoneCalls.Terminate)
 exports("GetActiveCall", SkyPhoneCalls.GetActive)
 exports("IsInCall", SkyPhoneCalls.IsActive)
