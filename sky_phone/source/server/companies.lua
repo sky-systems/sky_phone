@@ -822,6 +822,14 @@ function SkyPhoneCompanies.GetServiceLineForCompany(company_id)
     return type(company_id) == "string" and service_line_payload(company_id) or nil
 end
 
+function SkyPhoneCompanies.GetPublicServiceLineForJob(job)
+    if type(job) ~= "string" then return nil end
+    local company_id = definitions_by_job[job]
+    local definition = company_id and definitions[company_id]
+    if not definition or definition.Public ~= true then return nil end
+    return service_line_payload(company_id)
+end
+
 function SkyPhoneCompanies.IsServiceNumber(number)
     local normalized = SkyPhoneSimNumber.NormalizeService(number, Config.Sim.NumberLength)
     return normalized ~= nil and service_lines_by_number[normalized] ~= nil

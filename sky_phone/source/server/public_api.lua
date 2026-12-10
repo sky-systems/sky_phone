@@ -8,6 +8,8 @@ local SERVER_CAPABILITIES = {
             audio = true,
             company = true,
             externalControl = true,
+            publicServiceLineLookup = true,
+            recents = true,
             video = false,
         },
         customApps = {
@@ -118,6 +120,8 @@ exports(
 
 exports("GetActiveCallBySource", bind("SkyPhoneCalls", "GetForSource"))
 exports("GetActiveCallById", bind("SkyPhoneCalls", "GetById"))
+exports("GetPublicServiceLineForJob", bind("SkyPhoneCompanies", "GetPublicServiceLineForJob"))
+exports("GetCallRecentsBySource", bind("SkyPhoneCalls", "GetRecents"))
 exports("AnswerCallForSource", bind("SkyPhoneCalls", "AnswerForSource"))
 exports("SetCallAvailabilityForSource", bind("SkyPhoneCompanies", "SetCallAvailabilityForSource"))
 exports("IsPlayerInCall", bind("SkyPhoneCalls", "IsActiveForSource"))

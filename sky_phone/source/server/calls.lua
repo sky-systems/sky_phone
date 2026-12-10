@@ -850,7 +850,7 @@ Bridge.Callbacks.Register("sky_phone:contacts:delete", function(source, data)
     return { success = true }
 end)
 
-Bridge.Callbacks.Register("sky_phone:calls:recents", function(source)
+function SkyPhoneCalls.GetRecents(source)
     local scope, error_response = current_scope(source)
     if not scope then
         return error_response
@@ -865,7 +865,9 @@ Bridge.Callbacks.Register("sky_phone:calls:recents", function(source)
         WHERE %s ORDER BY e.`created_at` DESC, e.`id` DESC LIMIT ?
     ]]):format(condition), params)
     return { success = true, data = rows }
-end)
+end
+
+Bridge.Callbacks.Register("sky_phone:calls:recents", SkyPhoneCalls.GetRecents)
 
 local function create_terminal_call(scope, number, target_sim, status, caller_number)
     local id = uuid()
@@ -995,7 +997,7 @@ local function start_ringing_call(call, ring_seconds)
     if not call.log_actor then
         call.log_actor, call.log_owner_identifier = capture_log_actor(call.caller_source, call.caller_device)
     end
-    if call.caller_device and not call.payphone then
+    if call.caller_device and not call.payphone and call.hide_caller_id ~= true then
         call.hide_caller_id = call_settings(call.caller_device.imei).hideCallerId == true
     end
     if call.ringing_targets then
@@ -1301,7 +1303,7 @@ function SkyPhoneCalls.StartCompanyCall(source, company_id, customer_number)
     }
 end
 
-Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
+local function dial_call(source, data, anonymous)
     if not SkyPhoneCellular.HasSignal(source) then return { success = false, error = "no_signal" } end
     local blocked = player_blocked(source)
     if blocked then return { success = false, error = blocked } end
@@ -1341,6 +1343,10 @@ Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
     local service_line = type(data.company) == "string"
         and SkyPhoneCompanies.GetServiceLineForCompany(data.company)
         or SkyPhoneCompanies.GetServiceLine(data.phoneNumber)
+    if anonymous and not service_line then
+        dial_locks[source] = nil
+        return { success = false, error = "invalid_number" }
+    end
     local number = service_line and service_line.number
         or SkyPhoneSimNumber.Normalize(data.phoneNumber)
     if not number then
@@ -1385,6 +1391,7 @@ Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
                 caller_sim_id = scope.device.sim_id,
                 caller_number = scope.device.phone_number,
                 caller_device = scope.device,
+                hide_caller_id = anonymous == true,
                 video = data.video == true and Config.Realtime and Config.Realtime.Enabled and Config.Realtime.VideoCalls or false,
                 callee_source = company_target.source,
                 callee_sim_id = company_target.sim_id,
@@ -1440,6 +1447,11 @@ Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
             started_at = os.time(),
         }, Config.Calls.RingSeconds),
     }
+end
+
+Bridge.Callbacks.Register("sky_phone:calls:dial", dial_call)
+Bridge.Callbacks.Register("sky_phone:calls:dial-anonymous-service", function(source, data)
+    return dial_call(source, data, true)
 end)
 
 local payphone_models = {}
