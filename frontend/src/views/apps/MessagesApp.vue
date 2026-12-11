@@ -408,6 +408,7 @@ function showToast(message: string): void {
 }
 
 function errorText(error?: string): string {
+  if (error === 'no_signal') return phone.t('Cellular.actionNeedsSignal')
   const known = [
     'invalid_number',
     'invalid_message',
@@ -629,7 +630,7 @@ async function blockActiveContact(): Promise<void> {
 async function callActiveContact(): Promise<void> {
   if (!messages.activeNumber || activeContact.value?.canCall === false) return
   const response = await calls.dial(messages.activeNumber)
-  if (!response.success) showToast(phone.t('Apps.messages.callFailed'))
+  if (!response.success) showToast(calls.dialErrorText(response.error))
 }
 
 function toggleAttachmentMenu(): void {

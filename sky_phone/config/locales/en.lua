@@ -89,6 +89,7 @@ Locales["en"] = {
     Nui = {
         Cellular = {
             noSignal = "No signal",
+            actionNeedsSignal = "No signal. Move within range of a cell tower.",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",
             offlineAvailable = "No signal. Offline functions remain available.",
             group = "Cell towers",

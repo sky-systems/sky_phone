@@ -89,6 +89,7 @@ Locales["de"] = {
     Nui = {
         Cellular = {
             noSignal = "Kein Empfang",
+            actionNeedsSignal = "Kein Empfang. Geh in Reichweite eines Funkmasts.",
             onlineRequired = "Diese App benötigt Mobilfunkempfang. Begib dich in die Reichweite eines Funkmasts.",
             offlineAvailable = "Kein Empfang. Offline-Funktionen bleiben verfügbar.",
             group = "Funkmasten",
