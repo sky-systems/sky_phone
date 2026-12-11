@@ -24,6 +24,20 @@ Locales["de"] = {
         verified = "verifiziert",
         unverified = "nicht verifiziert",
     },
+    StandaloneMoneyCommand = {
+        title = "Bank",
+        usage = "Verwendung: /{command} <Spieler-ID> <cash|bank> <Betrag>. Ein negativer Betrag zieht Geld ab.",
+        noPermission = "Du darfst keine Telefon-Guthaben ändern.",
+        notFound = "Spieler {id} ist nicht online oder hat keine Rockstar-Lizenz.",
+        negative = "Diese Änderung würde den Kontostand ins Minus bringen.",
+        updated = "{name} hat jetzt {amount} ({account}).",
+        cash = "Bargeld",
+        bank = "Bankkonto",
+    },
+    StandaloneFramework = {
+        playerJob = "Spieler",
+        staffJob = "Team",
+    },
     PicstagramCommand = {
         usage = "Verwendung: /{command} <@handle> <on|off>",
         noPermission = "Du darfst die Picstagram-Verifizierung nicht verwalten.",

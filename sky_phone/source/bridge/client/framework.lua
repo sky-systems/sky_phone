@@ -20,12 +20,13 @@ local function resolve_framework()
         return "qb"
     end
 
-    return nil
+    -- No supported framework is running: use the standalone adapter.
+    return "standalone"
 end
 
 local function refresh_framework()
     local resolved = resolve_framework()
-    if resolved ~= "esx" and resolved ~= "qbox" and resolved ~= "qb" then
+    if resolved ~= "esx" and resolved ~= "qbox" and resolved ~= "qb" and resolved ~= "standalone" then
         error("[sky_phone] No supported framework is running. Configure Config.Bridge.Framework.")
     end
     if resolved == framework_name then
@@ -156,6 +157,11 @@ function Bridge.Framework.Notify(title, message, notification_type, duration)
     if framework_name == "qb" then
         qb = qb or exports["qb-core"]:GetCoreObject()
         qb.Functions.Notify(message, notification_type, duration)
+        return
+    end
+
+    if framework_name == "standalone" then
+        Bridge.Notifications.Show(title, message, notification_type, duration)
         return
     end
 

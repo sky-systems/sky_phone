@@ -204,6 +204,11 @@ RegisterNetEvent("sky_phone:picstagram:command-feedback", function(data)
     Bridge.Framework.Notify("Picstagram", data.message, data.notificationType, 5000)
 end)
 
+RegisterNetEvent("sky_phone:standalone:command-feedback", function(data)
+    if type(data) ~= "table" then return end
+    Bridge.Framework.Notify(tostring(data.title or "Bank"), tostring(data.message or ""), data.notificationType, 5000)
+end)
+
 RegisterNetEvent("sky_phone:picstagram:new", function(data)
     local locale = app_locales.picstagram
     local notification_text = locale.notifications[data.kind] or locale.notifications.default

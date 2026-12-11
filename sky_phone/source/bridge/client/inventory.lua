@@ -75,7 +75,7 @@ AddEventHandler("sky_phone:sim:eject-item", eject_sim_from_slot)
 
 local function register_metadata()
     local name, adapter = Bridge.Inventory.ResolveAdapter(Config.Bridge.Inventory, Bridge.Framework.GetName())
-    if not adapter or GetResourceState(adapter.resource) ~= "started" then
+    if not adapter or not adapter.resource or GetResourceState(adapter.resource) ~= "started" then
         return
     end
     if name ~= "ox" and name ~= "tgiann" and name ~= "one" then

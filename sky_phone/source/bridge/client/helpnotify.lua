@@ -234,8 +234,9 @@ end
 function Bridge.HelpNotify.Show(message, key, owner)
     if not selected then
         selected = providers.native
+        local standalone = Bridge.Framework.GetName() == "standalone"
         for _, candidate in ipairs(priority) do
-            if GetResourceState(candidate[1]) == "started" then
+            if not (standalone and candidate[2] == "qb") and GetResourceState(candidate[1]) == "started" then
                 selected, selected_resource = providers[candidate[2]], candidate[1]
                 break
             end
