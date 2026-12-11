@@ -7,10 +7,15 @@ if configured_framework == "auto" then
         configured_framework = "qbox"
     elseif GetResourceState("qb-core") == "started" then
         configured_framework = "qb"
+    else
+        -- No supported framework is running: use the standalone adapter.
+        configured_framework = "standalone"
+        Bridge.Debug("warn", "[sky_phone] No ESX, QBCore or Qbox resource is started; running standalone. Start your framework before sky_phone if this is not intended.")
     end
 end
 
-if configured_framework ~= "esx" and configured_framework ~= "qbox" and configured_framework ~= "qb" then
+if configured_framework ~= "esx" and configured_framework ~= "qbox" and configured_framework ~= "qb"
+    and configured_framework ~= "standalone" then
     error(("[sky_phone] Unsupported or unavailable framework '%s'."):format(tostring(configured_framework)))
 end
 

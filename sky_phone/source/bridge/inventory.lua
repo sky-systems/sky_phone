@@ -16,6 +16,8 @@ local inventory_adapters = {
     { name = "qb", resource = "qb-inventory" },
     { name = "hex", resource = "hex_4_inventory", framework = "esx", metadata = false },
     { name = "esx", resource = "es_extended", framework = "esx", metadata = false },
+    -- No inventory resource: every player always carries exactly one phone.
+    { name = "standalone", framework = "standalone", metadata = false },
 }
 
 local inventory_aliases = {
@@ -24,7 +26,9 @@ local inventory_aliases = {
 }
 local supported_inventories = {}
 for _, adapter in ipairs(inventory_adapters) do
-    inventory_aliases[adapter.resource] = adapter.name
+    if adapter.resource then
+        inventory_aliases[adapter.resource] = adapter.name
+    end
     supported_inventories[adapter.name] = adapter
 end
 
@@ -34,7 +38,8 @@ function Bridge.Inventory.ResolveAdapter(configured_inventory, framework_name)
     if configured_inventory == "auto" then
         for _, adapter in ipairs(inventory_adapters) do
             local compatible_framework = not adapter.framework or adapter.framework == framework_name
-            if adapter.name ~= "esx" and compatible_framework and GetResourceState(adapter.resource) == "started" then
+            if adapter.name ~= "esx" and adapter.resource and compatible_framework
+                and GetResourceState(adapter.resource) == "started" then
                 configured_inventory = adapter.name
                 break
             end
@@ -42,6 +47,9 @@ function Bridge.Inventory.ResolveAdapter(configured_inventory, framework_name)
 
         if configured_inventory == "auto" and framework_name == "esx" then
             configured_inventory = "esx"
+        end
+        if configured_inventory == "auto" and framework_name == "standalone" then
+            configured_inventory = "standalone"
         end
     end
 

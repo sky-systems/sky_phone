@@ -4,7 +4,7 @@ local configured_inventory, selected_adapter = Bridge.Inventory.ResolveAdapter(C
 if not selected_adapter then
     error(("[sky_phone] Unsupported or unavailable inventory '%s'. Configure a supported inventory adapter."):format(tostring(configured_inventory)))
 end
-if GetResourceState(selected_adapter.resource) ~= "started" then
+if selected_adapter.resource and GetResourceState(selected_adapter.resource) ~= "started" then
     error(("[sky_phone] Inventory '%s' is configured, but resource '%s' is not started.")
         :format(tostring(configured_inventory), selected_adapter.resource))
 end
@@ -36,6 +36,11 @@ local function enforce_metadata_compatibility()
 end
 
 enforce_metadata_compatibility()
+
+-- The Phone Configurator applies its stored settings after its SQL read, which can
+-- finish after this file has loaded; it calls this again so they cannot turn unique
+-- phones or SIM cards back on for an inventory without metadata.
+Bridge.Inventory.EnforceMetadataCompatibility = enforce_metadata_compatibility
 
 AddEventHandler("sky_phone:configurator:serverUpdated", enforce_metadata_compatibility)
 

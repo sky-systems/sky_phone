@@ -24,6 +24,20 @@ Locales["en"] = {
         verified = "verified",
         unverified = "unverified",
     },
+    StandaloneMoneyCommand = {
+        title = "Bank",
+        usage = "Usage: /{command} <player id> <cash|bank> <amount>. A negative amount removes money.",
+        noPermission = "You do not have permission to change phone balances.",
+        notFound = "Player {id} is not online or has no Rockstar license.",
+        negative = "That change would make the balance negative.",
+        updated = "{name} now has {amount} in {account}.",
+        cash = "cash",
+        bank = "the bank",
+    },
+    StandaloneFramework = {
+        playerJob = "Player",
+        staffJob = "Staff",
+    },
     PicstagramCommand = {
         usage = "Usage: /{command} <@handle> <on|off>",
         noPermission = "You do not have permission to manage Picstagram verification.",

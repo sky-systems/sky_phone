@@ -493,6 +493,9 @@ local function apply_runtime_configuration()
         Config.Media = runtime_media
     end
     SkyPhoneLocales.Resolve(Config.Bridge.Locale)
+    if Bridge.Inventory and Bridge.Inventory.EnforceMetadataCompatibility then
+        Bridge.Inventory.EnforceMetadataCompatibility()
+    end
 end
 
 local function humanize(value)

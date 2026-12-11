@@ -404,8 +404,10 @@ local priority = {
 function Bridge.Notifications.Show(title, message, severity, duration)
     title, message, severity, duration = title or "", message or "", severity or "info", duration or 5000
     if severity == "warn" then severity = "warning" end
+    local standalone = Bridge.Framework.GetName() == "standalone"
     for _, candidate in ipairs(priority) do
-        if GetResourceState(candidate[1]) == "started" then
+        local framework_provider = candidate[2] == "qbox" or candidate[2] == "qb" or candidate[2] == "esx"
+        if not (standalone and framework_provider) and GetResourceState(candidate[1]) == "started" then
             providers[candidate[2]](title, message, severity, duration, candidate[1])
             return
         end
