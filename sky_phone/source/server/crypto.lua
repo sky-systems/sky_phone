@@ -401,46 +401,55 @@ local function initialize_markets()
     local next_markets = {}
     local next_market_order = {}
     local next_market_dynamics = {}
-    for _, config in ipairs(Config.Crypto.Markets) do
+    local asset_scale = Config.Crypto.AssetScale
+    local price_scale = Config.Crypto.PriceScale
+    local configs = Config.Crypto.Markets
+    for _, config in ipairs(configs) do
         if next_markets[config.Id] then
             error(("[sky_phone] Config.Crypto.Markets contains duplicate id '%s'."):format(config.Id))
         end
         next_markets[config.Id] = config
         next_market_order[#next_market_order + 1] = config.Id
         next_market_dynamics[config.Id] = market_dynamics[config.Id]
-        Bridge.Database.Query([[
-            INSERT INTO `sky_phone_crypto_markets`
-                (`id`,`asset_scale`,`price_scale`,`issued_supply`,`price`,`version`,`status`)
-            VALUES (?, ?, ?, ?, ?, 1, 'active') ON DUPLICATE KEY UPDATE `id` = VALUES(`id`)
-        ]], {
-            config.Id,
-            Config.Crypto.AssetScale,
-            Config.Crypto.PriceScale,
-            config.IssuedSupply * Config.Crypto.AssetScale,
-            config.InitialPrice,
-        })
-        local persisted = Bridge.Database.Query([[
-            SELECT `asset_scale`,`price_scale`,`issued_supply`
-            FROM `sky_phone_crypto_markets` WHERE `id` = ? LIMIT 1
-        ]], { config.Id })[1]
-        if not persisted
-            or tonumber(persisted.asset_scale) ~= Config.Crypto.AssetScale
-            or tonumber(persisted.price_scale) ~= Config.Crypto.PriceScale
-            or tonumber(persisted.issued_supply) ~= config.IssuedSupply * Config.Crypto.AssetScale
-        then
-            error(("[sky_phone] Crypto market scale or supply changed without a migration: %s"):format(config.Id))
+    end
+
+    for start = 1, #configs, 32 do
+        local ids, markets_to_seed, balances = {}, {}, {}
+        for index = start, math.min(start + 31, #configs) do
+            local config = configs[index]
+            ids[#ids + 1] = config.Id
+            markets_to_seed[#markets_to_seed + 1] = config.Id
+            markets_to_seed[#markets_to_seed + 1] = asset_scale
+            markets_to_seed[#markets_to_seed + 1] = price_scale
+            markets_to_seed[#markets_to_seed + 1] = config.IssuedSupply * asset_scale
+            markets_to_seed[#markets_to_seed + 1] = config.InitialPrice
         end
-        Bridge.Database.Query([[
-            INSERT INTO `sky_phone_crypto_balances` (`account_id`,`asset_id`,`available`)
-            VALUES ('treasury', ?, ?) ON DUPLICATE KEY UPDATE `account_id` = VALUES(`account_id`)
-        ]], { config.Id, config.TreasuryInventory * Config.Crypto.AssetScale })
-        Bridge.Database.Query([[
-            INSERT INTO `sky_phone_crypto_balances` (`account_id`,`asset_id`,`available`)
-            VALUES ('reserve', ?, ?) ON DUPLICATE KEY UPDATE `account_id` = VALUES(`account_id`)
-        ]], {
-            config.Id,
-            (config.IssuedSupply - config.TreasuryInventory) * Config.Crypto.AssetScale,
-        })
+        Bridge.Database.Query(([[
+            INSERT INTO sky_phone_crypto_markets (id, asset_scale, price_scale, issued_supply, price, version, status)
+            VALUES %s ON DUPLICATE KEY UPDATE id = VALUES(id)
+        ]]):format(string.rep("(?, ?, ?, ?, ?, 1, 'active')", #ids, ",")), markets_to_seed)
+
+        -- Verify persisted supply before creating any missing accounts in this batch.
+        local persisted = {}
+        local rows = Bridge.Database.Query(
+            "SELECT id, asset_scale, price_scale, issued_supply FROM sky_phone_crypto_markets WHERE id IN ("
+                .. string.rep("?", #ids, ",") .. ")", ids)
+        for _, row in ipairs(rows) do persisted[row.id] = row end
+        for _, id in ipairs(ids) do
+            local row, config = persisted[id], next_markets[id]
+            if not row or tonumber(row.asset_scale) ~= asset_scale or tonumber(row.price_scale) ~= price_scale
+                or tonumber(row.issued_supply) ~= config.IssuedSupply * asset_scale then
+                error(("[sky_phone] Crypto market scale or supply changed without a migration: %s"):format(id))
+            end
+            balances[#balances + 1] = id
+            balances[#balances + 1] = config.TreasuryInventory * asset_scale
+            balances[#balances + 1] = id
+            balances[#balances + 1] = (config.IssuedSupply - config.TreasuryInventory) * asset_scale
+        end
+        Bridge.Database.Query(([[
+            INSERT INTO sky_phone_crypto_balances (account_id, asset_id, available)
+            VALUES %s ON DUPLICATE KEY UPDATE account_id = VALUES(account_id)
+        ]]):format(string.rep("('treasury', ?, ?), ('reserve', ?, ?)", #ids, ",")), balances)
     end
     Bridge.Database.Query([[
         INSERT INTO `sky_phone_crypto_balances` (`account_id`,`asset_id`,`available`)
@@ -483,14 +492,58 @@ local function market_daily_range(market_id, price, timestamp)
     return low, high
 end
 
+local function load_price_history(limit)
+    local history = {}
+    -- Keep each market's indexed top-N lookup. Sorting a window over all retained
+    -- ticks would read substantially more history than the sparkline displays.
+    for start = 1, #market_order, 8 do
+        local queries, params = {}, {}
+        for index = start, math.min(start + 7, #market_order) do
+            local id = market_order[index]
+            history[id] = {}
+            queries[#queries + 1] = [[(SELECT market_id, price, created_at, id FROM sky_phone_crypto_market_ticks
+                WHERE market_id = ? ORDER BY created_at DESC, id DESC LIMIT ?)]]
+            params[#params + 1] = id
+            params[#params + 1] = limit
+        end
+        local rows = Bridge.Database.Query("SELECT market_id, price FROM (" .. table.concat(queries, " UNION ALL ")
+            .. ") recent ORDER BY market_id, created_at, id", params)
+        for _, row in ipairs(rows) do
+            local prices = history[row.market_id]
+            prices[#prices + 1] = tonumber(row.price)
+        end
+    end
+    return history
+end
+
+local function load_daily_ranges(states)
+    local buckets = {}
+    if #market_order == 0 then return buckets end
+    for _, id in ipairs(market_order) do buckets[id] = {} end
+    local rows = Bridge.Database.Query(([[
+        SELECT market_id, FLOOR(UNIX_TIMESTAMP(created_at) / ?) AS bucket_id,
+            MIN(price) AS low_price, MAX(price) AS high_price
+        FROM sky_phone_crypto_market_ticks
+        WHERE market_id IN (%s) AND created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)
+        GROUP BY market_id, bucket_id ORDER BY market_id, bucket_id
+    ]]):format(string.rep("?", #market_order, ",")), { market_daily_bucket_seconds, table.unpack(market_order) })
+    for _, row in ipairs(rows) do
+        local daily = buckets[row.market_id]
+        daily[#daily + 1] = {
+            bucket_id = tonumber(row.bucket_id),
+            low = tonumber(row.low_price) or states[row.market_id].price,
+            high = tonumber(row.high_price) or states[row.market_id].price,
+        }
+    end
+    return buckets
+end
+
 local function load_market_cache()
     local rows = Bridge.Database.Query([[
         SELECT `id`,`price`,`version`,`status`, UNIX_TIMESTAMP(`updated_at`) AS `updated_at`
         FROM `sky_phone_crypto_markets`
     ]], {})
     local next_market_state = {}
-    local next_market_history = {}
-    local next_market_daily_buckets = {}
     local history_limit = math.min(Config.Crypto.HistoryRetentionTicks, Config.Crypto.SparklinePoints)
     local timestamp = os.time()
     for _, row in ipairs(rows) do
@@ -509,37 +562,14 @@ local function load_market_cache()
         if not state then
             error(("[sky_phone] Crypto market state is missing after initialization: %s"):format(market_id))
         end
-        local rows_for_market = Bridge.Database.Query([[
-            SELECT `price`
-            FROM `sky_phone_crypto_market_ticks`
-            WHERE `market_id` = ? ORDER BY `created_at` DESC, `id` DESC LIMIT ?
-        ]], { market_id, history_limit })
-        local history = {}
-        for index = #rows_for_market, 1, -1 do
-            history[#history + 1] = tonumber(rows_for_market[index].price) or state.price
-        end
-        if #history == 0 then
-            history[1] = state.price
-        end
-        next_market_history[market_id] = history
-        local daily_rows = Bridge.Database.Query([[
-            SELECT FLOOR(UNIX_TIMESTAMP(`created_at`) / ?) AS `bucket_id`,
-                MIN(`price`) AS `low_price`, MAX(`price`) AS `high_price`
-            FROM `sky_phone_crypto_market_ticks`
-            WHERE `market_id` = ?
-                AND `created_at` >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)
-            GROUP BY `bucket_id` ORDER BY `bucket_id`
-        ]], { market_daily_bucket_seconds, market_id })
-        local daily_buckets = {}
-        for _, daily_row in ipairs(daily_rows) do
-            daily_buckets[#daily_buckets + 1] = {
-                bucket_id = tonumber(daily_row.bucket_id),
-                low = tonumber(daily_row.low_price) or state.price,
-                high = tonumber(daily_row.high_price) or state.price,
-            }
-        end
-        add_market_daily_price(daily_buckets, state.price, timestamp)
-        next_market_daily_buckets[market_id] = daily_buckets
+    end
+    local next_market_history = load_price_history(history_limit)
+    local next_market_daily_buckets = load_daily_ranges(next_market_state)
+    for _, market_id in ipairs(market_order) do
+        local state = next_market_state[market_id]
+        local history = next_market_history[market_id]
+        if #history == 0 then history[1] = state.price end
+        add_market_daily_price(next_market_daily_buckets[market_id], state.price, timestamp)
     end
     market_state = next_market_state
     market_history = next_market_history
@@ -671,6 +701,19 @@ local function balance(account, asset)
         row and (tonumber(row.version) or 0) or 0
 end
 
+-- Read a single display snapshot. Settlement still reads live balances and versions.
+local function display_balances(account, assets)
+    if #assets == 0 then return {} end
+    local params = { account }
+    for _, asset in ipairs(assets) do params[#params + 1] = asset end
+    local balances = {}
+    local rows = Bridge.Database.Query(
+        "SELECT asset_id, available FROM sky_phone_crypto_balances WHERE account_id = ? AND asset_id IN ("
+            .. string.rep("?", #assets, ",") .. ")", params)
+    for _, row in ipairs(rows) do balances[row.asset_id] = tonumber(row.available) or 0 end
+    return balances
+end
+
 local function market_dtos(selected_market_ids, compact)
     local selected = nil
     if selected_market_ids then
@@ -679,6 +722,7 @@ local function market_dtos(selected_market_ids, compact)
             selected[market_id] = true
         end
     end
+    local treasury = display_balances("treasury", selected_market_ids or market_order)
     local result = {}
     local timestamp = os.time()
     for _, market_id in ipairs(market_order) do
@@ -726,7 +770,7 @@ local function market_dtos(selected_market_ids, compact)
                 market.issuedSupply = decimal_string(config.IssuedSupply * Config.Crypto.AssetScale, Config.Crypto.AssetScale)
                 market.sparkline = sparkline
             end
-            market.treasuryAvailable = decimal_string(balance("treasury", market_id), Config.Crypto.AssetScale)
+            market.treasuryAvailable = decimal_string(treasury[market_id] or 0, Config.Crypto.AssetScale)
             result[#result + 1] = market
         end
     end
@@ -798,25 +842,35 @@ local function daily_total(profile_id, operation_type)
 end
 
 local function bootstrap(profile)
-    local cash = balance(account_id(profile.id), "CASH")
-    local holdings = {}
+    local assets = { "CASH", table.unpack(market_order) }
+    local balances = display_balances(account_id(profile.id), assets)
+    local cash = balances.CASH or 0
+    local holdings, prices = {}, {}
+    local params = { Config.Crypto.AssetScale, profile.id }
+    for _, market_id in ipairs(market_order) do
+        if (balances[market_id] or 0) > 0 then params[#params + 1] = market_id end
+    end
+    if #params > 2 then
+        local fills = Bridge.Database.Query(([[
+            SELECT fill.market_id, FLOOR(SUM(fill.gross) * ? / NULLIF(SUM(fill.quantity), 0)) AS price
+            FROM sky_phone_crypto_fills fill
+            JOIN sky_phone_crypto_operations operation ON operation.id = fill.operation_id
+            WHERE operation.profile_id = ? AND fill.side = 'buy' AND fill.market_id IN (%s)
+            GROUP BY fill.market_id
+        ]]):format(string.rep("?", #params - 2, ",")), params)
+        for _, fill in ipairs(fills) do prices[fill.market_id] = fill.price end
+    end
     local portfolio = cash
     for _, market_id in ipairs(market_order) do
-        local available = balance(account_id(profile.id), market_id)
+        local available = balances[market_id] or 0
         if available > 0 then
             local price = tonumber(market_state[market_id].price) or 0
             local value = math.floor(available * price / Config.Crypto.AssetScale)
-            local fill = Bridge.Database.Query([[
-                SELECT FLOOR(SUM(fill.`gross`) * ? / NULLIF(SUM(fill.`quantity`), 0)) AS `price`
-                FROM `sky_phone_crypto_fills` fill
-                JOIN `sky_phone_crypto_operations` operation ON operation.`id` = fill.`operation_id`
-                WHERE operation.`profile_id` = ? AND fill.`market_id` = ? AND fill.`side` = 'buy'
-            ]], { Config.Crypto.AssetScale, profile.id, market_id })[1]
             holdings[#holdings + 1] = {
                 assetId = market_id,
                 quantity = decimal_string(available, Config.Crypto.AssetScale),
                 value = decimal_string(value, Config.Crypto.PriceScale),
-                averagePrice = decimal_string(fill and fill.price or price, Config.Crypto.PriceScale),
+                averagePrice = decimal_string(prices[market_id] or price, Config.Crypto.PriceScale),
             }
             portfolio = portfolio + value
         end
