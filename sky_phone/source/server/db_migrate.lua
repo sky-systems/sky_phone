@@ -1,13 +1,12 @@
-local legacy_accounts = Bridge.Database.Query([[
-    SELECT TABLE_NAME AS `name`
-    FROM INFORMATION_SCHEMA.TABLES
-    WHERE TABLE_SCHEMA = DATABASE()
-        AND TABLE_NAME IN ('sky_phone_mail_accounts', 'sky_phone_accounts')
-]], {})
+local lookup = "SELECT TABLE_NAME AS `name` FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?"
+local legacy_accounts = Bridge.Database.Query(lookup .. " UNION ALL " .. lookup .. " UNION ALL " .. lookup,
+    { "sky_phone_mail_accounts", "sky_phone_accounts", "sky_phone_crypto_markets" })
 local account_tables = {}
 for _, row in ipairs(legacy_accounts) do
     account_tables[row.name] = true
 end
+
+SkyPhoneAppDatabase.cryptoMarketsPresent = account_tables.sky_phone_crypto_markets == true
 
 if account_tables.sky_phone_mail_accounts and not account_tables.sky_phone_accounts then
     Bridge.Database.Query("RENAME TABLE `sky_phone_mail_accounts` TO `sky_phone_accounts`", {})

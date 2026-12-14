@@ -167,16 +167,16 @@ local function ensure_schema()
     for _, statement in ipairs(statements) do
         Bridge.Database.Query(statement, {})
     end
-    -- MySQL does not support ADD COLUMN IF NOT EXISTS. Inspect both tables once
-    -- so upgrades and repeated starts only add columns that are still missing.
-    local columns = Bridge.Database.Query([[
-        SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name
-        FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?)
-    ]], { "sky_phone_crypto_profiles", "sky_phone_crypto_operations" })
+    SkyPhoneAppDatabase.cryptoMarketsPresent = true
+    local lookup = [[SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name, COLUMN_TYPE AS column_type,
+        IS_NULLABLE AS nullable, COLLATION_NAME AS collation_name FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?]]
+    local columns = Bridge.Database.Query(lookup .. " AND COLUMN_NAME IN ('price_alerts','trade_confirmations','hide_balances','crypto_key')"
+        .. " UNION ALL " .. lookup .. " AND COLUMN_NAME IN ('type','quantity','counterparty_key')",
+        { "sky_phone_crypto_profiles", "sky_phone_crypto_operations" })
     local existing_columns = {}
     for _, column in ipairs(columns) do
-        existing_columns[column.table_name:lower() .. "." .. column.column_name:lower()] = true
+        existing_columns[column.table_name:lower() .. "." .. column.column_name:lower()] = column
     end
     local function add_missing_column(table_name, column_name, definition)
         local key = table_name .. "." .. column_name
@@ -191,11 +191,23 @@ local function ensure_schema()
     add_missing_column("sky_phone_crypto_profiles", "trade_confirmations", "TINYINT(1) UNSIGNED NOT NULL DEFAULT 1 AFTER `price_alerts`")
     add_missing_column("sky_phone_crypto_profiles", "hide_balances", "TINYINT(1) UNSIGNED NOT NULL DEFAULT 0 AFTER `trade_confirmations`")
     add_missing_column("sky_phone_crypto_profiles", "crypto_key", "CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER `handle`")
-    Bridge.Database.Query([[ALTER TABLE `sky_phone_crypto_operations`
-        MODIFY COLUMN `type` ENUM('buy','sell','deposit','withdrawal','transfer_in','transfer_out') NOT NULL]], {})
+    local operation = existing_columns["sky_phone_crypto_operations.type"]
+    if not operation or operation.column_type ~= "enum('buy','sell','deposit','withdrawal','transfer_in','transfer_out')"
+        or operation.nullable ~= "NO" then
+        Bridge.Database.Query([[ALTER TABLE `sky_phone_crypto_operations`
+            MODIFY COLUMN `type` ENUM('buy','sell','deposit','withdrawal','transfer_in','transfer_out') NOT NULL]], {})
+    end
     add_missing_column("sky_phone_crypto_operations", "quantity", "DECIMAL(36,0) UNSIGNED NOT NULL DEFAULT 0 AFTER `market_id`")
     add_missing_column("sky_phone_crypto_operations", "counterparty_key", "CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER `quantity`")
-    Bridge.Database.Query("ALTER TABLE `sky_phone_crypto_operations` MODIFY COLUMN `counterparty_key` CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NULL", {})
+    local function key_matches(column, nullable)
+        return type(column) == "table" and column.column_type == "char(22)"
+            and column.collation_name == "ascii_bin" and column.nullable == nullable
+    end
+    local counterparty = existing_columns["sky_phone_crypto_operations.counterparty_key"]
+    if counterparty ~= true and not key_matches(counterparty, "YES") then
+        Bridge.Database.Query("ALTER TABLE `sky_phone_crypto_operations` MODIFY COLUMN `counterparty_key` CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NULL", {})
+    end
+    return key_matches(existing_columns["sky_phone_crypto_profiles.crypto_key"], "NO")
 end
 
 local function new_id()
@@ -230,7 +242,7 @@ local function new_crypto_key()
     error("[sky_phone] Database did not generate a unique Crypto key.")
 end
 
-local function migrate_crypto_keys()
+local function migrate_crypto_keys(key_ready)
     local rows = Bridge.Database.Query(
         "SELECT `id` FROM `sky_phone_crypto_profiles` WHERE `crypto_key` IS NULL OR `crypto_key` = ''",
         {}
@@ -241,10 +253,12 @@ local function migrate_crypto_keys()
             { new_crypto_key(), row.id }
         )
     end
-    Bridge.Database.Query(
-        "ALTER TABLE `sky_phone_crypto_profiles` MODIFY COLUMN `crypto_key` CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL",
-        {}
-    )
+    if not key_ready then
+        Bridge.Database.Query(
+            "ALTER TABLE `sky_phone_crypto_profiles` MODIFY COLUMN `crypto_key` CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL",
+            {}
+        )
+    end
     local index = Bridge.Database.Query([[
         SELECT 1 FROM information_schema.statistics
         WHERE table_schema = DATABASE() AND table_name = 'sky_phone_crypto_profiles'
@@ -364,13 +378,8 @@ function SkyPhoneCrypto.ValidateConfiguration(configuration)
     -- An app that was off at resource start may have no storage yet. When an
     -- administrator enables it, validate any retained balances BEFORE saving
     -- the candidate config; current Config.Apps still contains the old value.
-    if SkyPhoneAppDatabase and not SkyPhoneAppDatabase.Enabled("crypto") then
-        local existing = Bridge.Database.Query([[
-            SELECT 1 FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name = 'sky_phone_crypto_markets'
-            LIMIT 1
-        ]], {})
-        if not existing[1] then return true end
+    if not SkyPhoneAppDatabase.Enabled("crypto") and SkyPhoneAppDatabase.cryptoMarketsPresent == false then
+        return true
     end
     local persisted = Bridge.Database.Query([[
         SELECT `id`, `asset_scale`, `price_scale`, `issued_supply` FROM `sky_phone_crypto_markets`
@@ -1909,8 +1918,8 @@ local function start_crypto_storage()
         return
     end
     crypto_storage_started = true
-    ensure_schema()
-    migrate_crypto_keys()
+    local key_ready = ensure_schema()
+    migrate_crypto_keys(key_ready)
     initialize_markets()
     load_market_cache()
     start_crypto_schedulers()
