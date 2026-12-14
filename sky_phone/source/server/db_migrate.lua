@@ -584,6 +584,7 @@ local schema = {
         },
         primaryKey = "id",
         indexes = {
+            { name = "idx_sky_phone_media_remote", columns = "(`remote_id`, `upload_provider`)" },
             { name = "idx_sky_phone_media_account", columns = "(`account_id`, `created_at`, `id`)" },
             { name = "idx_sky_phone_media_device", columns = "(`device_imei`, `created_at`, `id`)" },
         },
@@ -2818,6 +2819,7 @@ local schema = {
         },
         primaryKey = "id",
         indexes = {
+            { name = "idx_sky_phone_company_requests_mutation", columns = "(`mutation_token`)" },
             { name = "idx_sky_phone_company_requests_customer", columns = "(`customer_sim_id`, `updated_at`, `id`)" },
             { name = "idx_sky_phone_company_requests_queue", columns = "(`company_id`, `status`, `updated_at`, `id`)" },
             { name = "idx_sky_phone_company_requests_assignee", columns = "(`company_id`, `assigned_identifier`, `status`)" },
