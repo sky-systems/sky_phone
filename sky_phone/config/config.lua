@@ -124,7 +124,7 @@ Config.Apps = {
     calendar = true,
     camera = true,
     citymarkt = true,
-    citywarn = true,
+    citywarn = false,
     clock = true,
     companies = true,
     crewlink = true,
@@ -1379,7 +1379,7 @@ Config.Crypto = {
 -- -------------------------------------------------------------------------
 
 Config.CityWarn = {
-    Enabled = true,
+    Enabled = false,
     -- Audio path relative to source/html, or a direct HTTPS audio URL.
     -- Managed under CityWarn in /phonepanel; file mode requires a resource restart.
     NotificationSound = "sounds/citywarn_alert.mp3",
