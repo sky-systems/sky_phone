@@ -320,6 +320,7 @@ function errorText(code = 'request_failed'): string {
     'invalid_status',
     'messaging_unavailable',
     'no_sim',
+    'no_staff_on_duty',
     'not_authorized',
     'rate_limited',
     'request_not_found',

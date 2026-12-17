@@ -144,8 +144,12 @@ export const useCompaniesStore = defineStore('companies', {
       const tasks: Promise<unknown>[] = []
       if (refreshDirectory) {
         tasks.push(this.loadCompanies(this.directoryFilters))
-        if (change.companyId && this.company?.id === change.companyId) {
-          tasks.push(this.loadCompany(change.companyId))
+        // Batched directory changes omit the ID when multiple companies changed.
+        if (
+          this.company &&
+          (!change.companyId || this.company.id === change.companyId)
+        ) {
+          tasks.push(this.loadCompany(this.company.id))
         }
       }
       if (refreshCustomer) tasks.push(this.loadMyRequests(this.myRequestsList))
