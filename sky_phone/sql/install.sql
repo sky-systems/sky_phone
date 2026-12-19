@@ -1481,7 +1481,8 @@ CREATE TABLE IF NOT EXISTS `sky_phone_crypto_market_ticks` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uniq_sky_phone_crypto_tick` (`market_id`,`version`),
-    KEY `idx_sky_phone_crypto_ticks` (`market_id`,`created_at`,`id`)
+    KEY `idx_sky_phone_crypto_ticks` (`market_id`,`created_at`,`id`),
+    KEY `idx_sky_phone_crypto_tick_time` (`created_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `sky_phone_crypto_balances` (

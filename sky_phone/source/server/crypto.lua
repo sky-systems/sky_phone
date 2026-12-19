@@ -69,7 +69,8 @@ local function ensure_schema()
             `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
             UNIQUE KEY `uniq_sky_phone_crypto_tick` (`market_id`,`version`),
-            KEY `idx_sky_phone_crypto_ticks` (`market_id`,`created_at`,`id`)
+            KEY `idx_sky_phone_crypto_ticks` (`market_id`,`created_at`,`id`),
+            KEY `idx_sky_phone_crypto_tick_time` (`created_at`)
         ) ENGINE=InnoDB]],
         [[CREATE TABLE IF NOT EXISTS `sky_phone_crypto_balances` (
             `account_id` VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -164,19 +165,36 @@ local function ensure_schema()
             KEY `idx_sky_phone_crypto_audit` (`profile_id`,`created_at`,`id`)
         ) ENGINE=InnoDB]],
     }
+    local tables = Bridge.Database.TableNames()
     for _, statement in ipairs(statements) do
-        Bridge.Database.Query(statement, {})
+        local name = assert(statement:match("^CREATE TABLE IF NOT EXISTS `([%w_]+)`"))
+        if not tables[name] then Bridge.Database.Query(statement, {}) end
+    end
+    if tables.sky_phone_crypto_market_ticks then
+        local keys = Bridge.Database.Query("SHOW INDEX FROM `sky_phone_crypto_market_ticks`", {})
+        local indexed = false
+        for _, key in ipairs(keys) do
+            if key.Column_name == "created_at" and tonumber(key.Seq_in_index) == 1 and key.Index_type == "BTREE" then
+                indexed = true
+                break
+            end
+        end
+        if not indexed then
+            Bridge.Database.Query("ALTER TABLE `sky_phone_crypto_market_ticks` ADD INDEX `idx_sky_phone_crypto_tick_time` (`created_at`)", {})
+        end
     end
     SkyPhoneAppDatabase.cryptoMarketsPresent = true
-    local lookup = [[SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name, COLUMN_TYPE AS column_type,
-        IS_NULLABLE AS nullable, COLLATION_NAME AS collation_name FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?]]
-    local columns = Bridge.Database.Query(lookup .. " AND COLUMN_NAME IN ('price_alerts','trade_confirmations','hide_balances','crypto_key')"
-        .. " UNION ALL " .. lookup .. " AND COLUMN_NAME IN ('type','quantity','counterparty_key')",
-        { "sky_phone_crypto_profiles", "sky_phone_crypto_operations" })
     local existing_columns = {}
-    for _, column in ipairs(columns) do
-        existing_columns[column.table_name:lower() .. "." .. column.column_name:lower()] = column
+    for _, name in ipairs({ "sky_phone_crypto_profiles", "sky_phone_crypto_operations" }) do
+        local columns = Bridge.Database.Query("SHOW FULL COLUMNS FROM `" .. name .. "`", {})
+        assert(columns[1], "[sky_phone] Cannot inspect " .. name)
+        for _, row in ipairs(columns) do
+            existing_columns[name .. "." .. (row.Field or row.field):lower()] = {
+                column_type = row.Type or row.type,
+                nullable = row.Null or row.null,
+                collation_name = row.Collation or row.collation,
+            }
+        end
     end
     local function add_missing_column(table_name, column_name, definition)
         local key = table_name .. "." .. column_name
@@ -260,9 +278,7 @@ local function migrate_crypto_keys(key_ready)
         )
     end
     local index = Bridge.Database.Query([[
-        SELECT 1 FROM information_schema.statistics
-        WHERE table_schema = DATABASE() AND table_name = 'sky_phone_crypto_profiles'
-            AND index_name = 'uniq_sky_phone_crypto_key' LIMIT 1
+        SHOW INDEX FROM `sky_phone_crypto_profiles` WHERE `Key_name` = 'uniq_sky_phone_crypto_key'
     ]], {})[1]
     if not index then
         Bridge.Database.Query(
@@ -576,33 +592,59 @@ local function load_market_cache()
     market_daily_buckets = next_market_daily_buckets
 end
 
+-- Compare bound ids against the real column. Legacy installations and
+-- fresh installs can use different character sets for the same market.
+local function add_market_batch(queries, ids)
+    local updates, ticks = {}, {}
+    local function cases(field)
+        for _, id in ipairs(ids) do
+            updates[#updates + 1] = id
+            updates[#updates + 1] = market_state[id][field]
+        end
+        return "CASE id" .. string.rep(" WHEN ? THEN ?", #ids) .. " END"
+    end
+    local prices = cases("price")
+    local versions = cases("version")
+    local statuses = cases("status")
+    local timestamps = cases("updated_at")
+    for _, id in ipairs(ids) do
+        local state = market_state[id]
+        updates[#updates + 1] = id
+        ticks[#ticks + 1] = id
+        ticks[#ticks + 1] = state.version
+        ticks[#ticks + 1] = state.price
+        ticks[#ticks + 1] = state.updated_at
+    end
+    queries[#queries + 1] = {
+        query = ([[
+            UPDATE sky_phone_crypto_markets
+            SET price = %s, version = %s, status = %s, updated_at = FROM_UNIXTIME(%s)
+            WHERE id IN (%s)
+        ]]):format(prices, versions, statuses, timestamps, string.rep("?", #ids, ",")),
+        params = updates,
+    }
+    queries[#queries + 1] = {
+        query = "INSERT INTO sky_phone_crypto_market_ticks (market_id, version, price, created_at) VALUES "
+            .. string.rep("(?, ?, ?, FROM_UNIXTIME(?))", #ids, ","),
+        params = ticks,
+    }
+end
+
 local function persist_market_cache()
-    local queries = {}
-    local persisted_markets = {}
-    for _, market_id in ipairs(market_order) do
-        local state = market_state[market_id]
+    local queries, versions, ids = {}, {}, {}
+    for _, id in ipairs(market_order) do
+        local state = market_state[id]
         if state and state.dirty then
-            queries[#queries + 1] = {
-                query = [[
-                    UPDATE `sky_phone_crypto_markets`
-                    SET `price` = ?, `version` = ?, `status` = ?, `updated_at` = FROM_UNIXTIME(?)
-                    WHERE `id` = ?
-                ]],
-                params = { state.price, state.version, state.status, state.updated_at, market_id },
-            }
-            queries[#queries + 1] = {
-                query = [[
-                    INSERT INTO `sky_phone_crypto_market_ticks`
-                        (`market_id`,`version`,`price`,`created_at`) VALUES (?, ?, ?, FROM_UNIXTIME(?))
-                ]],
-                params = { market_id, state.version, state.price, state.updated_at },
-            }
-            persisted_markets[#persisted_markets + 1] = market_id
+            versions[id] = state.version
+            ids[#ids + 1] = id
+            if #ids == 32 then
+                add_market_batch(queries, ids)
+                ids = {}
+            end
         end
     end
-    if #queries == 0 then
-        return true
-    end
+    if #ids > 0 then add_market_batch(queries, ids) end
+    if #queries == 0 then return true end
     queries[#queries + 1] = {
         query = [[
             DELETE FROM `sky_phone_crypto_market_ticks`
@@ -614,8 +656,9 @@ local function persist_market_cache()
         print("[sky_phone] Failed to persist the crypto market cache.")
         return false
     end
-    for _, market_id in ipairs(persisted_markets) do
-        market_state[market_id].dirty = false
+    for id, version in pairs(versions) do
+        local state = market_state[id]
+        if state and state.version == version then state.dirty = false end
     end
     return true
 end

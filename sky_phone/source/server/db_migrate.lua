@@ -1,15 +1,10 @@
-local lookup = "SELECT TABLE_NAME AS `name` FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?"
-local legacy_accounts = Bridge.Database.Query(lookup .. " UNION ALL " .. lookup .. " UNION ALL " .. lookup,
-    { "sky_phone_mail_accounts", "sky_phone_accounts", "sky_phone_crypto_markets" })
-local account_tables = {}
-for _, row in ipairs(legacy_accounts) do
-    account_tables[row.name] = true
-end
-
-SkyPhoneAppDatabase.cryptoMarketsPresent = account_tables.sky_phone_crypto_markets == true
+local account_tables = Bridge.Database.TableNames()
+SkyPhoneAppDatabase.cryptoMarketsPresent = account_tables.sky_phone_crypto_markets ~= nil
 
 if account_tables.sky_phone_mail_accounts and not account_tables.sky_phone_accounts then
     Bridge.Database.Query("RENAME TABLE `sky_phone_mail_accounts` TO `sky_phone_accounts`", {})
+    account_tables.sky_phone_mail_accounts = nil
+    account_tables.sky_phone_accounts = "sky_phone_accounts"
 elseif account_tables.sky_phone_mail_accounts and account_tables.sky_phone_accounts then
     error("[sky_phone] Both legacy and current Sky Cloud account tables exist; refusing an ambiguous migration.")
 end
@@ -3322,7 +3317,7 @@ local schema = {
 schema[#schema + 1] = SkyPhoneConfiguratorSchema
 
 SkyPhoneAppDatabase.Remember(schema)
-Bridge.Database.Migrate("sky_phone", SkyPhoneAppDatabase.Filter(schema))
+Bridge.Database.Migrate("sky_phone", SkyPhoneAppDatabase.Filter(schema), account_tables)
 SkyPhoneAppDatabase.Run("skypic", function()
     Bridge.Database.EnsureIndex(
         "sky_phone_skypic_profiles",
@@ -3360,51 +3355,24 @@ end)
 SkyPhoneAppDatabase.Run("feather", function()
     Bridge.Database.Query("DELETE FROM `sky_phone_feather_notifications` WHERE `kind` = 'repost'", {})
     Bridge.Database.Query("DELETE FROM `sky_phone_feather_reactions` WHERE `kind` = 'repost'", {})
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_feather_reactions`
-        MODIFY COLUMN `kind` ENUM('like', 'bookmark') NOT NULL
-    ]], {})
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_feather_notifications`
-        MODIFY COLUMN `kind` ENUM('like', 'reply', 'follow', 'quote') NOT NULL
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_feather_reactions", "kind", "ENUM('like', 'bookmark') NOT NULL")
+    Bridge.Database.EnsureColumnType("sky_phone_feather_notifications", "kind", "ENUM('like', 'reply', 'follow', 'quote') NOT NULL")
 end)
 SkyPhoneAppDatabase.Run("picstagram", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_picstagram_activities`
-        MODIFY COLUMN `kind` ENUM('follow_request', 'follow', 'request_accepted', 'like', 'comment', 'comment_like', 'reply', 'verified') NOT NULL
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_picstagram_activities", "kind", "ENUM('follow_request', 'follow', 'request_accepted', 'like', 'comment', 'comment_like', 'reply', 'verified') NOT NULL")
 end)
 SkyPhoneAppDatabase.Run("flare", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_flare_swipes`
-        MODIFY COLUMN `choice` ENUM('like', 'pass', 'superlike') NOT NULL
-    ]], {})
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_flare_messages`
-        MODIFY COLUMN `message_type` ENUM('text', 'image', 'gif', 'video', 'share') NOT NULL DEFAULT 'text'
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_flare_swipes", "choice", "ENUM('like', 'pass', 'superlike') NOT NULL")
+    Bridge.Database.EnsureColumnType("sky_phone_flare_messages", "message_type", "ENUM('text', 'image', 'gif', 'video', 'share') NOT NULL DEFAULT 'text'")
 end)
 SkyPhoneAppDatabase.Run("messages", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_sms_messages`
-        MODIFY COLUMN `message_type` ENUM('text', 'voice', 'image', 'gif', 'video', 'contact', 'share') NOT NULL DEFAULT 'text'
-    ]], {})
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_sms_messages`
-        MODIFY COLUMN `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_sms_messages", "message_type", "ENUM('text', 'voice', 'image', 'gif', 'video', 'contact', 'share') NOT NULL DEFAULT 'text'")
+    Bridge.Database.EnsureColumnType("sky_phone_sms_messages", "created_at", "DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)")
 end)
 SkyPhoneAppDatabase.Run("darkchat", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_darkchat_messages`
-        MODIFY COLUMN `message_type` ENUM('text', 'emoji', 'gif', 'voice', 'image', 'video', 'share', 'system') NOT NULL DEFAULT 'text'
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_darkchat_messages", "message_type", "ENUM('text', 'emoji', 'gif', 'voice', 'image', 'video', 'share', 'system') NOT NULL DEFAULT 'text'")
 end)
-Bridge.Database.Query([[
-    ALTER TABLE `sky_phone_media`
-    MODIFY COLUMN `media_type` ENUM('photo', 'video', 'audio') NOT NULL
-]], {})
+Bridge.Database.EnsureColumnType("sky_phone_media", "media_type", "ENUM('photo', 'video', 'audio') NOT NULL")
 Bridge.Database.Query([[
     UPDATE `sky_phone_media`
     SET `mime_type` = CASE
@@ -3441,16 +3409,10 @@ SkyPhoneAppDatabase.Run("darkchat", function()
     ]], {})
 end)
 SkyPhoneAppDatabase.Run("citymarkt", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_marketplace_images`
-        MODIFY COLUMN `gradient` VARCHAR(2200) NOT NULL
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_marketplace_images", "gradient", "VARCHAR(2200) NOT NULL")
 end)
 SkyPhoneAppDatabase.Run("local-pages", function()
-    Bridge.Database.Query([[
-        ALTER TABLE `sky_phone_pages_images`
-        MODIFY COLUMN `gradient` VARCHAR(2200) NOT NULL
-    ]], {})
+    Bridge.Database.EnsureColumnType("sky_phone_pages_images", "gradient", "VARCHAR(2200) NOT NULL")
 end)
 Bridge.Database.EnsureIndex("sky_phone_devices", "uniq_sky_phone_devices_sim", "(`sim_id`)", { unique = true })
 Bridge.Database.Query("UPDATE `sky_phone_contacts` SET `contact_id` = `id` WHERE `contact_id` IS NULL", {})

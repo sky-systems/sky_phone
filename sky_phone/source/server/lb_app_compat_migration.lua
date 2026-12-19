@@ -13,30 +13,28 @@ local function quote_identifier(identifier)
 end
 
 local function migrate_picchat_phone_reference()
-    local columns = Bridge.Database.Query([[
-        SELECT `COLUMN_NAME`
-        FROM `INFORMATION_SCHEMA`.`COLUMNS`
-        WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = ? AND `COLUMN_NAME` = ?
-        LIMIT 1
-    ]], { picchat_table, picchat_phone_column })
-    if not columns[1] then
-        return
+    if not Bridge.Database.TableNames()[picchat_table] then return end
+    local schema = Bridge.Database.TableDefinition(picchat_table)
+    if not schema.columns[picchat_phone_column] then
+        local columns = Bridge.Database.Query("SHOW COLUMNS FROM " .. quote_identifier(picchat_table) .. " WHERE `Field` = ?",
+            { picchat_phone_column })
+        if not columns[1] then return end
     end
 
-    local references = Bridge.Database.Query([[
-        SELECT `CONSTRAINT_NAME`, `REFERENCED_TABLE_NAME`, `REFERENCED_COLUMN_NAME`
-        FROM `INFORMATION_SCHEMA`.`KEY_COLUMN_USAGE`
-        WHERE `TABLE_SCHEMA` = DATABASE()
-            AND `TABLE_NAME` = ?
-            AND `COLUMN_NAME` = ?
-            AND `REFERENCED_TABLE_NAME` IS NOT NULL
-    ]], { picchat_table, picchat_phone_column })
-
     local has_sky_phone_reference = false
+    local references = {}
+    for _, key in ipairs(schema.foreign_keys) do
+        for index, name in ipairs(key.columns) do
+            if name:lower() == picchat_phone_column then
+                assert(#key.columns == 1, "[sky_phone] PicChat phone number has a composite foreign key.")
+                references[#references + 1] = key
+            end
+        end
+    end
     for _, reference in ipairs(references) do
-        local referenced_table = tostring(reference.REFERENCED_TABLE_NAME or reference.referenced_table_name):lower()
-        local referenced_column = tostring(reference.REFERENCED_COLUMN_NAME or reference.referenced_column_name):lower()
-        local constraint_name = reference.CONSTRAINT_NAME or reference.constraint_name
+        local referenced_table = reference.referenced_table_name:lower()
+        local referenced_column = reference.referenced_columns[1]:lower()
+        local constraint_name = reference.name
         if referenced_table == sky_phone_table and referenced_column == sky_phone_column then
             has_sky_phone_reference = true
         elseif referenced_table == "phone_phones" and referenced_column == picchat_phone_column then

@@ -20,22 +20,29 @@ if type(source_prefix) ~= "string" or not source_prefix:match("^[%w_]+$") then
     error("[sky_phone] LB Phone migration SourcePrefix must contain only letters, numbers, and underscores.")
 end
 
-local resolved_source_tables = {}
+local source_tables, source_columns
+
+local function with_sources(operation, options)
+    if running then
+        Bridge.Debug("warn", "[sky_phone] An LB Phone migration or rollback is already running.", { always = true })
+        return
+    end
+    running = true
+    local ok, err = xpcall(function()
+        source_tables = Bridge.Database.TableNames()
+        source_columns = {}
+        operation(options)
+    end, debug.traceback)
+    source_tables, source_columns = nil, nil
+    running = false
+    if not ok then
+        Bridge.Debug("error", "[sky_phone] LB Phone operation failed: %s", tostring(err), { always = true })
+    end
+end
 
 local function source_table(suffix)
-    if resolved_source_tables[suffix] then
-        return resolved_source_tables[suffix]
-    end
-    local table_name = source_prefix .. suffix
-    local rescued_name = table_name .. "_lb"
-    local rescued = Bridge.Database.Query([[
-        SELECT 1
-        FROM INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND TABLE_TYPE = 'BASE TABLE'
-        LIMIT 1
-    ]], { rescued_name })
-    resolved_source_tables[suffix] = rescued[1] and rescued_name or table_name
-    return resolved_source_tables[suffix]
+    local name = source_prefix .. suffix
+    return source_tables[(name .. "_lb"):lower()] or name
 end
 
 local function affected_rows(result)
@@ -49,22 +56,20 @@ local function affected_rows(result)
 end
 
 local function table_exists(table_name)
-    local rows = Bridge.Database.Query([[
-        SELECT COUNT(*) AS `count`
-        FROM INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND TABLE_TYPE = 'BASE TABLE'
-    ]], { table_name })
-    return rows[1] and tonumber(rows[1].count) > 0 or false
+    return source_tables[table_name:lower()] ~= nil
 end
 
 local function table_has_column(table_name, column_name)
-    local rows = Bridge.Database.Query([[
-        SELECT 1
-        FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
-        LIMIT 1
-    ]], { table_name, column_name })
-    return rows[1] ~= nil
+    if not table_exists(table_name) then return false end
+    local columns = source_columns[table_name]
+    if not columns then
+        local quoted = "`" .. table_name:gsub("`", "``") .. "`"
+        local rows = Bridge.Database.Query("SHOW COLUMNS FROM " .. quoted, {})
+        columns = {}
+        for _, row in ipairs(rows) do columns[(row.Field or row.field):lower()] = true end
+        source_columns[table_name] = columns
+    end
+    return columns[column_name:lower()] == true
 end
 
 local function count_rows(table_name)
@@ -3603,10 +3608,6 @@ local function format_rollback_summary(stats)
 end
 
 local function run_migration(options)
-    if running then
-        Bridge.Debug("warn", "[sky_phone] An LB Phone migration is already running.", { always = true })
-        return
-    end
     if not table_exists(source_table("phones")) then
         Bridge.Debug(
             "info",
@@ -3617,7 +3618,6 @@ local function run_migration(options)
         return
     end
 
-    running = true
     local dry_run = options and options.dry_run or false
     local force = options and options.force or false
     Bridge.Debug(
@@ -3679,7 +3679,6 @@ local function run_migration(options)
             end
         end
     end
-    running = false
     Bridge.Debug(
         failed == 0 and "info" or "error",
         dry_run
@@ -3735,11 +3734,6 @@ local function rollback_source_rows(suffix, required_columns)
 end
 
 local function rollback_lb_phone()
-    if running then
-        Bridge.Debug("warn", "[sky_phone] An LB Phone migration or rollback is already running.", { always = true })
-        return
-    end
-    running = true
     Bridge.Debug(
         "warn",
         "[sky_phone] LB Phone rollback started. Source data remains unchanged.",
@@ -4062,7 +4056,6 @@ local function rollback_lb_phone()
         return stats
     end)
 
-    running = false
     if not success then
         Bridge.Debug(
             "error",
@@ -4145,7 +4138,7 @@ RegisterCommand("skyphone:migrate", function(command_source, args)
         return
     end
     if option == "remove" or option == "rollback" then
-        rollback_lb_phone()
+        with_sources(rollback_lb_phone)
         return
     end
     if option ~= "" and option ~= "dry" and option ~= "force" then
@@ -4157,8 +4150,8 @@ RegisterCommand("skyphone:migrate", function(command_source, args)
         )
         return
     end
-    run_migration({ dry_run = option == "dry", force = option == "force" })
+    with_sources(run_migration, { dry_run = option == "dry", force = option == "force" })
 end, false)
 
-announce_lb_phone_source()
+with_sources(announce_lb_phone_source)
 end)

@@ -73,88 +73,138 @@ local function quote_identifier(identifier)
     return ("`%s`"):format(tostring(identifier):gsub("`", "``"))
 end
 
-local function read_foreign_keys(table_names, include_incoming)
-    if not table_names[1] then
-        return {}
-    end
-
-    local placeholders = {}
-    local parameters = {}
-    for index, table_name in ipairs(table_names) do
-        placeholders[index] = "?"
-        parameters[index] = table_name
-    end
-    local table_filter = ("TABLE_NAME IN (%s)"):format(table.concat(placeholders, ", "))
-    if include_incoming then
-        table_filter = table_filter .. (" OR REFERENCED_TABLE_NAME IN (%s)"):format(table.concat(placeholders, ", "))
-        for _, table_name in ipairs(table_names) do
-            parameters[#parameters + 1] = table_name
-        end
-    end
-
-    -- Read constraint headers first, then columns only for their owning tables.
-    local rows = query_or_error(([[
-        SELECT CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME, UPDATE_RULE, DELETE_RULE
-        FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS
-        WHERE CONSTRAINT_SCHEMA = DATABASE()
-            AND UNIQUE_CONSTRAINT_SCHEMA = DATABASE()
-            AND (%s)
-        ORDER BY TABLE_NAME, CONSTRAINT_NAME
-    ]]):format(table_filter), parameters, "reading foreign key constraints")
-    local foreign_keys = {}
-    local foreign_keys_by_name = {}
-    local owner_tables = {}
-    local owner_table_names = {}
-    local owner_placeholders = {}
-
+-- Table names and definitions are scoped to a single migration. Manual LB
+-- imports and apps enabled later always start with a fresh inventory.
+function Bridge.Database.TableNames()
+    local names = {}
+    local rows = query_or_error("SHOW FULL TABLES", {}, "listing database tables")
     for _, row in ipairs(rows) do
-        local table_name = row.table_name or row.TABLE_NAME
-        local constraint_name = row.constraint_name or row.CONSTRAINT_NAME
-        local key = ("%s\0%s"):format(table_name:lower(), constraint_name:lower())
-        local foreign_key = {
-            name = constraint_name,
-            table_name = table_name,
-            referenced_table_name = row.referenced_table_name or row.REFERENCED_TABLE_NAME,
-            update_rule = row.update_rule or row.UPDATE_RULE,
-            delete_rule = row.delete_rule or row.DELETE_RULE,
-            columns = {},
-            referenced_columns = {},
-        }
-        foreign_keys_by_name[key] = foreign_key
-        foreign_keys[#foreign_keys + 1] = foreign_key
-        if not owner_tables[table_name] then
-            owner_tables[table_name] = true
-            owner_table_names[#owner_table_names + 1] = table_name
-            owner_placeholders[#owner_placeholders + 1] = "?"
+        if (row.Table_type or row.table_type) == "BASE TABLE" then
+            local name
+            for key, value in pairs(row) do
+                if key:lower():match("^tables_in_") then name = value break end
+            end
+            assert(name, "[sky_phone] Cannot identify database table.")
+            names[name:lower()] = name
         end
     end
-
-    if not foreign_keys[1] then
-        return foreign_keys
-    end
-
-    local columns = query_or_error(([[
-        SELECT CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, REFERENCED_COLUMN_NAME
-        FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-        WHERE TABLE_SCHEMA = DATABASE()
-            AND TABLE_NAME IN (%s)
-            AND REFERENCED_TABLE_SCHEMA = DATABASE()
-        ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION
-    ]]):format(table.concat(owner_placeholders, ", ")), owner_table_names, "reading foreign key columns")
-    for _, row in ipairs(columns) do
-        local table_name = row.table_name or row.TABLE_NAME
-        local constraint_name = row.constraint_name or row.CONSTRAINT_NAME
-        local key = ("%s\0%s"):format(table_name:lower(), constraint_name:lower())
-        local foreign_key = foreign_keys_by_name[key]
-        if foreign_key then
-            foreign_key.columns[#foreign_key.columns + 1] = row.column_name or row.COLUMN_NAME
-            foreign_key.referenced_columns[#foreign_key.referenced_columns + 1] =
-                row.referenced_column_name or row.REFERENCED_COLUMN_NAME
-        end
-    end
-
-    return foreign_keys
+    return names
 end
+
+local function identifier(value)
+    return value:match('^`([^`]+)`$') or value:match('^"([^"]+)"$') or value:match("^([%w_]+)$")
+end
+
+local function key_columns(list)
+    local columns = {}
+    for value in list:sub(2, -2):gmatch("[^,]+") do
+        local name = identifier(value:match("^%s*(.-)%s*$"))
+        assert(name, "[sky_phone] Cannot safely read foreign key columns.")
+        columns[#columns + 1] = name
+    end
+    return columns
+end
+
+local function foreign_key(table_name, line)
+    local constraint, source, target, destination, rules = line:match(
+        "^%s*CONSTRAINT%s+(%S+)%s+FOREIGN KEY%s*(%b())%s+REFERENCES%s+([^%s%(]+)%s*(%b())(.*)$")
+    local name = constraint and identifier(constraint)
+    local referenced = target and identifier(target)
+    assert(name and referenced, "[sky_phone] Cannot safely read foreign key on " .. table_name)
+    local columns, references = key_columns(source), key_columns(destination)
+    assert(#columns > 0 and #columns == #references, "[sky_phone] Incomplete foreign key on " .. table_name)
+    local function action(event)
+        local rule = rules:match("ON " .. event .. "%s+([A-Z ]+)")
+        -- An omitted action is RESTRICT.
+        if not rule then return "RESTRICT" end
+        return rule:gsub("%s+ON .*$", ""):gsub("%s+$", "")
+    end
+    return {
+        name = name, table_name = table_name, referenced_table_name = referenced,
+        columns = columns, referenced_columns = references,
+        update_rule = action("UPDATE"), delete_rule = action("DELETE"),
+    }
+end
+
+-- SHOW CREATE exposes column names, index names and ordered constraints in
+-- one round trip. Only positive matches replace more specific SHOW checks.
+function Bridge.Database.TableDefinition(table_name)
+    local quoted = quote_identifier(table_name)
+    local row = query_or_error("SHOW CREATE TABLE " .. quoted, {}, "reading " .. table_name)[1]
+    local sql = row and (row["Create Table"] or row["create table"])
+    assert(sql and sql:match("^CREATE TABLE "), "[sky_phone] Cannot read definition of " .. table_name)
+    local description = { columns = {}, indexes = {}, foreign_keys = {} }
+    for line in sql:gmatch("[^\n]+") do
+        local column, spec = line:match("^%s+`([^`]+)`%s+(.+)$")
+        if column then
+            description.columns[column:lower()] = {
+                definition = spec:gsub(",$", ""),
+                character_set = spec:match(" CHARACTER SET ([%w_]+)"),
+                collation = spec:match(" COLLATE ([%w_]+)"),
+            }
+        elseif line:match("^%s*CONSTRAINT ") and line:find("FOREIGN KEY", 1, true) then
+            local keys = description.foreign_keys
+            keys[#keys + 1] = foreign_key(table_name, line)
+        else
+            local key = line:match("^%s+KEY%s+`([^`]+)`") or line:match("^%s+UNIQUE KEY%s+`([^`]+)`")
+            if key then description.indexes[key:lower()] = true end
+        end
+    end
+    return description
+end
+
+local function read_details(name, description, required)
+    -- Character sets inherited from a table default are omitted from SHOW
+    -- CREATE. Resolve them before deciding to alter a constrained column.
+    for _, column in ipairs(required) do
+        local current = description.columns[column.name:lower()]
+        if not current or (column.characterSet and not current.character_set) or (column.collation and not current.collation) then
+            local rows = query_or_error("SHOW FULL COLUMNS FROM " .. quote_identifier(name), {}, "reading columns of " .. name)
+            assert(rows[1], "[sky_phone] No column metadata for " .. name)
+            for _, row in ipairs(rows) do
+                local field = (row.Field or row.field):lower()
+                local entry = description.columns[field] or {}
+                entry.collation = row.Collation or row.collation
+                entry.character_set = entry.collation and entry.collation:match("^([^_]+)_")
+                description.columns[field] = entry
+            end
+            break
+        end
+    end
+end
+
+local function inspect_tables(names, descriptions, definitions)
+    if not names[1] then return end
+    local remaining = math.min(4, #names)
+    local done, failure, cursor = promise.new(), nil, 0
+    for worker = 1, remaining do
+        CreateThread(function()
+            local ok, reason = pcall(function()
+                while not failure and cursor < #names do
+                    cursor = cursor + 1
+                    local name = names[cursor]
+                    local key = name:lower()
+                    local details = Bridge.Database.TableDefinition(name)
+                    if definitions[key] then
+                        read_details(name, details, definitions[key].columns)
+                        descriptions[key] = details
+                    else
+                        -- External constraints are checked only for an actual
+                        -- collation change. Retain no unrelated column data.
+                        descriptions[key] = { foreign_keys = details.foreign_keys }
+                    end
+                end
+            end)
+            if not ok then failure = tostring(reason) end
+            remaining = remaining - 1
+            if remaining == 0 then done:resolve(true) end
+        end)
+    end
+    Citizen.Await(done)
+    if failure then error(failure, 0) end
+end
+
+local startup_tables
 
 local valid_foreign_key_rules = {
     CASCADE = true,
@@ -209,112 +259,85 @@ local function desired_foreign_key_target(references)
     return table_name, column_name
 end
 
-function Bridge.Database.EnsureIndex(table_name, index_name, columns, options)
-    local table_count = Bridge.Database.Query([[
-        SELECT COUNT(*) AS `count`
-        FROM INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-    ]], { table_name })
-    if not table_count[1] or tonumber(table_count[1].count) == 0 then
-        return false
+local function ensure_index(table_name, index_name, columns, options, details)
+    local quoted = quote_identifier(table_name)
+    if details and details.indexes[index_name:lower()] then return false end
+    if not details then
+        local tables = query_or_error("SHOW TABLE STATUS WHERE `Name` = ?", { table_name }, "checking " .. table_name)
+        if not tables[1] then return false end
     end
-
-    local indexes = Bridge.Database.Query(("SHOW INDEX FROM `%s`"):format(table_name), {})
-    for _, index in ipairs(indexes) do
-        if index.Key_name == index_name then
-            return false
-        end
-    end
-
+    local rows = query_or_error("SHOW INDEX FROM " .. quoted .. " WHERE `Key_name` = ?", { index_name }, "checking " .. index_name)
+    if rows[1] then return false end
     local index_type = options and options.unique and "UNIQUE KEY" or "INDEX"
     query_or_error(
-        ("ALTER TABLE `%s` ADD %s `%s` %s"):format(table_name, index_type, index_name, columns),
+        ("ALTER TABLE %s ADD %s %s %s"):format(quoted, index_type, quote_identifier(index_name), columns),
         {},
         ("adding index '%s'"):format(index_name)
     )
+    if details then details.indexes[index_name:lower()] = true end
     Bridge.Debug("info", "[sky_phone] Added database index '%s' to '%s'.", index_name, table_name)
     return true
 end
 
-function Bridge.Database.Migrate(migration_name, schema)
-    local table_names = {}
-    local placeholders = {}
-    local schema_tables = {}
-    for index = 1, #schema do
-        table_names[index] = schema[index].name
-        placeholders[index] = "?"
-        schema_tables[schema[index].name:lower()] = true
-    end
+function Bridge.Database.EnsureIndex(table_name, index_name, columns, options)
+    local details = startup_tables and startup_tables[table_name:lower()]
+    return ensure_index(table_name, index_name, columns, options, details)
+end
 
-    local existing_tables = {}
-    local existing_columns = {}
-    if #table_names > 0 then
-        local placeholder_list = table.concat(placeholders, ", ")
-        local tables = Bridge.Database.Query(([[
-            SELECT TABLE_NAME
-            FROM INFORMATION_SCHEMA.TABLES
-            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s)
-        ]]):format(placeholder_list), table_names)
-        for _, row in ipairs(tables) do
-            existing_tables[(row.TABLE_NAME or row.table_name):lower()] = true
-        end
+function Bridge.Database.EnsureColumnType(table_name, field, definition)
+    local details = startup_tables and startup_tables[table_name] or Bridge.Database.TableDefinition(table_name)
+    local column = details.columns[field]
+    local expected = definition:gsub("^%a+", string.lower):gsub(", ", ","):gsub("CURRENT_TIMESTAMP", "current_timestamp")
+    if column and column.definition == expected then return end
+    query_or_error(("ALTER TABLE %s MODIFY COLUMN %s %s"):format(
+        quote_identifier(table_name), quote_identifier(field), definition
+    ), {}, "updating " .. table_name .. "." .. field)
+    if column then column.definition = expected end
+end
 
-        -- Read every column in bounded pages before issuing any schema changes.
-        local column_offset = 0
-        local columns
-        repeat
-            columns = Bridge.Database.Query(([[
-                SELECT TABLE_NAME, COLUMN_NAME, CHARACTER_SET_NAME, COLLATION_NAME
-                FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s)
-                ORDER BY TABLE_NAME, ORDINAL_POSITION
-                LIMIT 500 OFFSET %d
-            ]]):format(placeholder_list, column_offset), table_names)
-            for _, row in ipairs(columns) do
-                local table_name = (row.TABLE_NAME or row.table_name):lower()
-                local column_name = (row.COLUMN_NAME or row.column_name):lower()
-                existing_columns[table_name] = existing_columns[table_name] or {}
-                existing_columns[table_name][column_name] = {
-                    character_set = row.CHARACTER_SET_NAME or row.character_set_name,
-                    collation = row.COLLATION_NAME or row.collation_name,
-                }
-            end
-            column_offset = column_offset + #columns
-        until #columns < 500
+function Bridge.Database.Migrate(migration_name, schema, existing_tables)
+    existing_tables = existing_tables or Bridge.Database.TableNames()
+    local names, schema_tables, descriptions = {}, {}, {}
+    for _, definition in ipairs(schema) do
+        local key = definition.name:lower()
+        schema_tables[key] = definition
+        if existing_tables[key] then names[#names + 1] = existing_tables[key] end
     end
+    inspect_tables(names, descriptions, schema_tables)
 
     local changed_columns = {}
-    local changed_table_names = {}
     for _, table_definition in ipairs(schema) do
         local table_name = table_definition.name:lower()
         if existing_tables[table_name] then
-            local columns = existing_columns[table_name] or {}
-            local table_changed = false
+            local columns = descriptions[table_name].columns
             for _, column in ipairs(table_definition.columns) do
                 local current = columns[column.name:lower()]
                 if current and ((column.characterSet and current.character_set ~= column.characterSet)
                     or (column.collation and current.collation ~= column.collation)) then
                     changed_columns[column_key(table_definition.name, column.name)] = true
-                    table_changed = true
                 end
-            end
-            if table_changed then
-                changed_table_names[#changed_table_names + 1] = table_definition.name
             end
         end
     end
 
     local preserved_foreign_keys = {}
     if next(changed_columns) then
-        for _, foreign_key in ipairs(read_foreign_keys(changed_table_names, true)) do
-            if foreign_key_touches_columns(foreign_key, changed_columns) then
-                if not schema_tables[foreign_key.table_name:lower()]
-                    or not schema_tables[foreign_key.referenced_table_name:lower()] then
-                    error((
-                        "[sky_phone] Cannot safely update constrained columns because foreign key '%s.%s' is not fully owned by this migration."
-                    ):format(foreign_key.table_name, foreign_key.name))
+        local external = {}
+        for key, name in pairs(existing_tables) do
+            if not descriptions[key] then external[#external + 1] = name end
+        end
+        inspect_tables(external, descriptions, schema_tables)
+        for key, entry in pairs(descriptions) do
+            for _, foreign_key in ipairs(entry.foreign_keys) do
+                if foreign_key_touches_columns(foreign_key, changed_columns) then
+                    if not schema_tables[key] or not schema_tables[foreign_key.referenced_table_name:lower()] then
+                        error(("[sky_phone] Cannot update a column referenced outside this migration: %s.%s.")
+                            :format(foreign_key.table_name, foreign_key.name))
+                    end
+                    -- Validate every definition before dropping the first constraint.
+                    foreign_key.definition = build_foreign_key_definition(foreign_key)
+                    preserved_foreign_keys[#preserved_foreign_keys + 1] = foreign_key
                 end
-                preserved_foreign_keys[#preserved_foreign_keys + 1] = foreign_key
             end
         end
 
@@ -334,9 +357,10 @@ function Bridge.Database.Migrate(migration_name, schema)
         local table_name = table_definition.name:lower()
         if not existing_tables[table_name] then
             query_or_error(build_create_query(table_definition), {}, ("creating table '%s'"):format(table_definition.name))
+            descriptions[table_name] = Bridge.Database.TableDefinition(table_definition.name)
             Bridge.Debug("info", "[sky_phone] Created database table '%s'.", table_definition.name)
         else
-            local columns = existing_columns[table_name] or {}
+            local columns = descriptions[table_name].columns
             for _, column in ipairs(table_definition.columns) do
                 local current = columns[column.name:lower()]
                 local definition = build_column_definition(column)
@@ -357,7 +381,7 @@ function Bridge.Database.Migrate(migration_name, schema)
             end
 
             for _, index in ipairs(table_definition.indexes or {}) do
-                Bridge.Database.EnsureIndex(table_definition.name, index.name, index.columns)
+                ensure_index(table_definition.name, index.name, index.columns, nil, descriptions[table_name])
             end
         end
     end
@@ -366,7 +390,7 @@ function Bridge.Database.Migrate(migration_name, schema)
         query_or_error(
             ("ALTER TABLE %s ADD %s"):format(
                 quote_identifier(foreign_key.table_name),
-                build_foreign_key_definition(foreign_key)
+                foreign_key.definition
             ),
             {},
             ("restoring foreign key '%s.%s'"):format(foreign_key.table_name, foreign_key.name)
@@ -375,15 +399,18 @@ function Bridge.Database.Migrate(migration_name, schema)
 
     local existing_foreign_key_columns = {}
     local existing_foreign_key_targets = {}
-    for _, foreign_key in ipairs(read_foreign_keys(table_names)) do
-        for index = 1, #foreign_key.columns do
-            local key = column_key(foreign_key.table_name, foreign_key.columns[index])
-            existing_foreign_key_columns[key] = true
-            existing_foreign_key_targets[("%s\0%s\0%s"):format(
-                key,
-                foreign_key.referenced_table_name:lower(),
-                foreign_key.referenced_columns[index]:lower()
-            )] = true
+    for _, definition in ipairs(schema) do
+        local entry = descriptions[definition.name:lower()]
+        for _, foreign_key in ipairs(entry.foreign_keys) do
+            for index = 1, #foreign_key.columns do
+                local key = column_key(foreign_key.table_name, foreign_key.columns[index])
+                existing_foreign_key_columns[key] = true
+                existing_foreign_key_targets[("%s\0%s\0%s"):format(
+                    key,
+                    foreign_key.referenced_table_name:lower(),
+                    foreign_key.referenced_columns[index]:lower()
+                )] = true
+            end
         end
     end
 
@@ -418,9 +445,11 @@ function Bridge.Database.Migrate(migration_name, schema)
         end
     end
 
+    if migration_name == "sky_phone" then startup_tables = descriptions end
 end
 
 function Bridge.Database.CompleteMigration(migration_name)
+    if migration_name == "sky_phone" then startup_tables = nil end
     if completed_migrations[migration_name] then
         error(("[sky_phone] Database migration '%s' was completed more than once."):format(tostring(migration_name)))
     end
