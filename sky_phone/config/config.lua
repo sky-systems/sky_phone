@@ -44,7 +44,6 @@ Config.CommandPermissions = {
     fliptokverify = { "god", "superadmin", "admin" },
     picstagramverify = { "god", "superadmin", "admin" },
     picstagramadmin = { "god", "superadmin", "admin" },
-    phonemoney = { "god", "superadmin", "admin" },
 }
 
 -- Local custom sounds remain file-based even when the Phone Configurator is

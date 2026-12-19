@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 -- Standalone inventory adapter: used when no supported inventory resource is running.
 -- There is no inventory resource: every connected player always carries exactly one
 -- phone, which opens with the keybind or /phone. Nothing else can be given or taken,
@@ -26,9 +28,7 @@ local function phone_item()
     }
 end
 
-function Bridge.Inventory.GetResourceName()
-    return GetCurrentResourceName()
-end
+Bridge.Inventory.GetResourceName = GetCurrentResourceName
 
 function Bridge.Inventory.GetSlot(source, slot_id)
     if tostring(slot_id) ~= Config.Phone.Item or not is_player(source) then

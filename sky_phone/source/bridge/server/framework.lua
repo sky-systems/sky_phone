@@ -1,3 +1,6 @@
+-- Each adapter selects its provider once, after the SQL-backed startup settings are available.
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 local configured_framework = Config.Bridge.Framework
 
 if configured_framework == "auto" then

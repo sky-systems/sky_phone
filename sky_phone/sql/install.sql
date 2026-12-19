@@ -386,13 +386,13 @@ CREATE TABLE IF NOT EXISTS `sky_phone_call_entries` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `sky_phone_standalone_wallets` (
-    `owner_identifier` VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `owner_identifier` VARCHAR(80) NOT NULL,
     `cash` BIGINT NOT NULL DEFAULT 0,
     `bank` BIGINT NOT NULL DEFAULT 0,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`owner_identifier`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `sky_phone_bank_transactions` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

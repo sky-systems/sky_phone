@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 local framework_name = Bridge.Framework.GetName()
 local configured_inventory, selected_adapter = Bridge.Inventory.ResolveAdapter(Config.Bridge.Inventory, framework_name)
 
@@ -37,12 +39,8 @@ end
 
 enforce_metadata_compatibility()
 
--- The Phone Configurator applies its stored settings after its SQL read, which can
--- finish after this file has loaded; it calls this again so they cannot turn unique
--- phones or SIM cards back on for an inventory without metadata.
+-- Reapply the active adapter limits after a Configurator save.
 Bridge.Inventory.EnforceMetadataCompatibility = enforce_metadata_compatibility
-
-AddEventHandler("sky_phone:configurator:serverUpdated", enforce_metadata_compatibility)
 
 function Bridge.Inventory.NormalizeItem(item, metadata_field, fallback_slot)
     if type(item) ~= "table" then

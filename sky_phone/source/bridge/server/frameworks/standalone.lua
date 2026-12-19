@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 -- Standalone framework adapter: used when no ESX, QBCore or Qbox resource is running
 -- (Config.Bridge.Framework = "standalone", or "auto" with none of them started).
 -- Players are identified by their Rockstar license and named by their FiveM name.
@@ -7,7 +9,7 @@
 --   sky_phone_start_cash  starting cash of a new wallet (default 1000)
 --   sky_phone_start_bank  starting bank balance of a new wallet (default 10000)
 -- Command: phonemoney <player id> <cash|bank> <amount>; a negative amount removes money.
--- Players need Config.CommandPermissions.phonemoney; the server console is always allowed.
+-- Players need the sky_phone.phonemoney ACE. The server console is always allowed.
 
 if Bridge.Framework.Name ~= "standalone" then
     return
@@ -38,13 +40,13 @@ local function valid_source(source)
     return source
 end
 
-local function license_of(source)
+function Bridge.Framework.GetIdentifier(source)
     source = valid_source(source)
     if not source then
         return nil
     end
     local identifier = GetPlayerIdentifierByType(tostring(source), "license")
-    if type(identifier) ~= "string" or identifier == "" or #identifier > 80 then
+    if type(identifier) ~= "string" or not identifier:match("^license:") or #identifier > 80 then
         return nil
     end
     return identifier
@@ -77,53 +79,61 @@ local function display_name(source)
     return name ~= "" and name or ("Player %s"):format(source)
 end
 
-local function load_wallet(identifier)
-    local wallet = wallets[identifier]
-    if wallet then
-        return wallet
-    end
-    local pending = loading[identifier]
-    if pending then
-        return Citizen.Await(pending)
-    end
+local MAX_BALANCE = 9007199254740991 -- Exact integers across the Lua, oxmysql and NUI boundary.
+local wallet_sql = "SELECT cash, bank FROM sky_phone_standalone_wallets WHERE owner_identifier = ?"
+local owners = {}
 
-    pending = promise.new()
-    loading[identifier] = pending
-    local success, result = pcall(function()
-        Citizen.Await(migration_ready)
+AddEventHandler("playerDropped", function()
+    local id = tonumber(source)
+    local identifier = owners[id]
+    if identifier then
+        owners[id] = nil
+        wallets[identifier] = nil
+    end
+end)
+
+local function read_wallet(identifier)
+    Citizen.Await(migration_ready)
+    local row = Bridge.Database.Query(wallet_sql, { identifier })[1]
+    if not row then
         Bridge.Database.Query(
-            "INSERT IGNORE INTO `sky_phone_standalone_wallets` (`owner_identifier`, `cash`, `bank`) VALUES (?, ?, ?)",
+            "INSERT IGNORE INTO sky_phone_standalone_wallets (owner_identifier, cash, bank) VALUES (?, ?, ?)",
             { identifier, START_CASH, START_BANK }
         )
-        local rows = Bridge.Database.Query(
-            "SELECT `cash`, `bank` FROM `sky_phone_standalone_wallets` WHERE `owner_identifier` = ? LIMIT 1",
-            { identifier }
-        )
-        local row = rows and rows[1]
-        if not row then
-            return nil
-        end
-        return { cash = tonumber(row.cash) or 0, bank = tonumber(row.bank) or 0 }
-    end)
-    if not success then
-        Bridge.Debug("error", "[sky_phone] Could not load a standalone wallet: %s", tostring(result))
-        result = nil
+        row = Bridge.Database.Query(wallet_sql, { identifier })[1]
     end
-    -- A concurrent load may not overwrite a wallet that changed meanwhile.
-    if result and not wallets[identifier] then
-        wallets[identifier] = result
+    local cash, bank = row and tonumber(row.cash), row and tonumber(row.bank)
+    if not cash or not bank or cash < 0 or bank < 0 or cash > MAX_BALANCE or bank > MAX_BALANCE then
+        error("[sky_phone] Invalid standalone wallet balances after load.")
     end
-    loading[identifier] = nil
-    pending:resolve(wallets[identifier])
-    return wallets[identifier]
+    return { cash = cash, bank = bank }
 end
 
 local function wallet_of(source)
-    local identifier = license_of(source)
-    if not identifier then
-        return nil
+    local identifier = Bridge.Framework.GetIdentifier(source)
+    if not identifier then return nil end
+    local wallet = wallets[identifier]
+    if not wallet then
+        local pending = loading[identifier]
+        if pending then
+            wallet = Citizen.Await(pending)
+        else
+            pending = promise.new()
+            loading[identifier] = pending
+            local ok, result = pcall(read_wallet, identifier)
+            if ok then
+                wallet = result
+            else
+                Bridge.Debug("error", "[sky_phone] Could not load standalone wallet: %s", tostring(result))
+            end
+            loading[identifier] = nil
+            pending:resolve(wallet)
+        end
+        if not wallet or Bridge.Framework.GetIdentifier(source) ~= identifier then return nil end
+        wallets[identifier] = wallet
     end
-    return load_wallet(identifier), identifier
+    owners[tonumber(source)] = identifier
+    return wallet, identifier
 end
 
 local function account_key(account)
@@ -138,48 +148,78 @@ end
 
 local function whole_amount(amount)
     amount = tonumber(amount)
-    if not amount or amount ~= amount or amount == math.huge or amount == -math.huge or amount < 0 then
+    if not amount or amount ~= amount or amount > MAX_BALANCE or amount < 0 then
         return nil
     end
-    return math.floor(amount + 0.5)
+    return math.tointeger(amount) or math.floor(amount + 0.5)
 end
 
--- Balances change in memory synchronously, like a framework account, and the
--- database receives the same change as a relative update, so writes that
--- complete out of order still add up to the same balance.
-local function persist(identifier, key, delta)
-    if delta == 0 then
-        return
+-- Changes commit in SQL before a cached balance or a caller sees success.
+local function commit_wallet_update(sql, parameters, expected)
+    local ok, result = pcall(Bridge.Database.Query, sql, parameters)
+    if not ok then
+        Bridge.Debug("error", "[sky_phone] Standalone wallet update failed: %s", tostring(result))
+        return false, "transfer_failed"
     end
-    CreateThread(function()
-        local success, result = pcall(
-            Bridge.Database.Query,
-            ("UPDATE `sky_phone_standalone_wallets` SET `%s` = `%s` + ? WHERE `owner_identifier` = ?"):format(key, key),
-            { delta, identifier }
-        )
-        local affected = success and (type(result) == "number" and result
-            or type(result) == "table" and tonumber(result.affectedRows)) or 0
-        if affected ~= 1 then
-            Bridge.Debug("error", "[sky_phone] A standalone wallet change of %d %s was not saved: %s",
-                delta, key, success and "no wallet row" or tostring(result))
-        end
-    end)
+    local affected = type(result) == "table" and result.affectedRows or result
+    if affected ~= expected then
+        Bridge.Debug("error", "[sky_phone] Standalone wallet update affected %s of %d rows.", tostring(affected), expected)
+        return false, "transfer_failed"
+    end
+    return true
 end
 
-local function change_money(source, account, delta)
+local function change_money(source, account, delta, caller, actor)
     local key = account_key(account)
-    if not key then
-        return false
-    end
+    if not key then return false, "transfer_failed" end
     local wallet, identifier = wallet_of(source)
-    if not wallet then
-        return false
+    if not wallet then return false, "transfer_failed" end
+    if caller and caller ~= 0 and (Bridge.Framework.GetIdentifier(caller) ~= actor
+        or not IsPlayerAceAllowed(tostring(caller), "sky_phone.phonemoney")) then
+        return false, "noPermission"
     end
-    if wallet[key] + delta < 0 then
-        return false
+    if wallet[key] + delta < 0 then return false, "insufficient_funds" end
+    if wallet[key] + delta > MAX_BALANCE then return false, "transfer_failed" end
+    if delta == 0 then return true end
+    local ok, reason = commit_wallet_update(([[
+        UPDATE sky_phone_standalone_wallets SET %s = %s + ?
+        WHERE owner_identifier = ? AND %s + ? BETWEEN 0 AND ?
+    ]]):format(key, key, key), { delta, identifier, delta, MAX_BALANCE }, 1)
+    if not ok then
+        wallets[identifier] = nil
+        return false, reason
     end
+    if wallets[identifier] ~= wallet then wallets[identifier] = nil end
     wallet[key] = wallet[key] + delta
-    persist(identifier, key, delta)
+    return true
+end
+
+function Bridge.Framework.TransferBank(source, transfer)
+    local sender, from = wallet_of(source)
+    local recipient, to = wallet_of(transfer.target)
+    local amount = transfer.amount
+    if not sender or not recipient or from ~= transfer.senderIdentifier or to ~= transfer.targetIdentifier
+        or Bridge.Framework.GetIdentifier(source) ~= from or from == to then
+        return false, "target_not_found"
+    end
+    if sender.bank < amount then return false, "insufficient_funds" end
+    if recipient.bank + amount > MAX_BALANCE then return false, "transfer_failed" end
+
+    -- One InnoDB statement debits and credits together, including on disconnect or restart.
+    local ok, reason = commit_wallet_update([[
+        UPDATE sky_phone_standalone_wallets AS sender
+        JOIN sky_phone_standalone_wallets AS recipient ON recipient.owner_identifier = ?
+        SET sender.bank = sender.bank - ?, recipient.bank = recipient.bank + ?
+        WHERE sender.owner_identifier = ? AND sender.bank >= ? AND recipient.bank <= ?
+    ]], { to, amount, amount, from, amount, MAX_BALANCE - amount }, 2)
+    if not ok then
+        wallets[from], wallets[to] = nil, nil
+        return false, reason
+    end
+    if wallets[from] ~= sender then wallets[from] = nil end
+    if wallets[to] ~= recipient then wallets[to] = nil end
+    sender.bank = sender.bank - amount
+    recipient.bank = recipient.bank + amount
     return true
 end
 
@@ -191,15 +231,11 @@ function Bridge.Framework.GetPlayers()
     local players = {}
     for _, handle in ipairs(GetPlayers()) do
         local player_source = tonumber(handle)
-        if player_source and license_of(player_source) then
+        if player_source and Bridge.Framework.GetIdentifier(player_source) then
             players[#players + 1] = player_source
         end
     end
     return players
-end
-
-function Bridge.Framework.GetIdentifier(source)
-    return license_of(source)
 end
 
 function Bridge.Framework.GetMoney(source, account)
@@ -260,22 +296,9 @@ function Bridge.Framework.RegisterUsableItem()
     return true
 end
 
--- Load wallets ahead of time so the first banking screen does not wait on the database.
-AddEventHandler("playerJoining", function()
-    local player_source = source
-    CreateThread(function()
-        wallet_of(player_source)
-    end)
-end)
-
-CreateThread(function()
-    for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
-        wallet_of(player_source)
-    end
-end)
-
 RegisterCommand("phonemoney", function(caller, arguments)
     local command_locale = locale_section("StandaloneMoneyCommand")
+    local actor = caller ~= 0 and Bridge.Framework.GetIdentifier(caller)
     local function command_message(template, values)
         return (tostring(template or ""):gsub("{(%w+)}", function(key) return tostring(values[key] or "") end))
     end
@@ -291,7 +314,7 @@ RegisterCommand("phonemoney", function(caller, arguments)
         })
     end
 
-    if caller ~= 0 and not Bridge.Framework.HasPermission(caller, "phonemoney") then
+    if caller ~= 0 and (not actor or not IsPlayerAceAllowed(tostring(caller), "sky_phone.phonemoney")) then
         send_command_feedback(command_locale.noPermission, "error")
         Bridge.Debug("warn", "[sky_phone] Player %d attempted to use phonemoney without permission.", caller)
         return
@@ -299,16 +322,21 @@ RegisterCommand("phonemoney", function(caller, arguments)
     local target = valid_source(arguments[1])
     local key = account_key(arguments[2])
     local amount = tonumber(arguments[3])
-    if not target or not key or not amount or amount ~= amount or amount % 1 ~= 0 then
+    if not target or not key or not amount or amount % 1 ~= 0 or amount < -MAX_BALANCE or amount > MAX_BALANCE then
         send_command_feedback(command_message(command_locale.usage, { command = "phonemoney" }), "error")
         return
     end
-    if not license_of(target) then
+    local owner = Bridge.Framework.GetIdentifier(target)
+    if not owner then
         send_command_feedback(command_message(command_locale.notFound, { id = target }), "error")
         return
     end
-    if not change_money(target, key, amount) then
-        send_command_feedback(command_locale.negative, "error")
+    local ok, reason = change_money(target, key, amount, caller, actor)
+    if caller ~= 0 and Bridge.Framework.GetIdentifier(caller) ~= actor then return end
+    if not ok or Bridge.Framework.GetIdentifier(target) ~= owner then
+        local message = reason == "insufficient_funds" and command_locale.negative
+            or reason == "noPermission" and command_locale.noPermission or command_locale.failed
+        send_command_feedback(message, "error")
         return
     end
     send_command_feedback(command_message(command_locale.updated, {

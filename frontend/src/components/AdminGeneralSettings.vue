@@ -71,6 +71,7 @@ function update(path: string, next: unknown): void {
 
 const inventoryOptions = [
   'auto',
+  'standalone',
   'ak47',
   'codem',
   'core',
@@ -92,7 +93,7 @@ const inventoryOptions = [
   'qbox',
 ]
 const choices: Record<string, string[]> = {
-  'Bridge.Framework': ['auto', 'esx', 'qbox', 'qb'],
+  'Bridge.Framework': ['auto', 'standalone', 'esx', 'qbox', 'qb'],
   'Bridge.Inventory': inventoryOptions,
   'Bridge.Locale': [
     'ar',
@@ -142,7 +143,9 @@ const metadataFree = computed(() => {
     props.drafts,
     'Bridge.Inventory',
   )?.value
-  return inventory === 'hex' || inventory === 'esx'
+  return (
+    inventory === 'standalone' || inventory === 'hex' || inventory === 'esx'
+  )
 })
 </script>
 
