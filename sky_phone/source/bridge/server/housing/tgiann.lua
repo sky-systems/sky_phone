@@ -2,14 +2,12 @@ local provider_name = "tgiann"
 local resource_name = "tgiann-house"
 
 local function query_owned_houses(identifier)
-    local success, properties = pcall(function()
-        return MySQL.query.await([[
-            SELECT `name`
-            FROM `tgiann_house`
-            WHERE `owner` = ?
-            ORDER BY `name` ASC
-        ]], { identifier })
-    end)
+    local success, properties = pcall(Bridge.Database.Query, [[
+        SELECT `name`
+        FROM `tgiann_house`
+        WHERE `owner` = ?
+        ORDER BY `name` ASC
+    ]], { identifier })
     if not success or type(properties) ~= "table" then
         Bridge.Debug("error", "[sky_phone] tgiann-house overview query failed: %s", tostring(properties))
         return nil
@@ -18,14 +16,12 @@ local function query_owned_houses(identifier)
 end
 
 local function owns_house(identifier, house)
-    local success, property = pcall(function()
-        return MySQL.single.await([[
-            SELECT `name`
-            FROM `tgiann_house`
-            WHERE `name` = ? AND `owner` = ?
-            LIMIT 1
-        ]], { house, identifier })
-    end)
+    local success, property = pcall(Bridge.Database.Single, [[
+        SELECT `name`
+        FROM `tgiann_house`
+        WHERE `name` = ? AND `owner` = ?
+        LIMIT 1
+    ]], { house, identifier })
     if not success then
         Bridge.Debug("error", "[sky_phone] tgiann-house ownership query failed: %s", tostring(property))
         return nil, "provider_error"

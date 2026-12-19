@@ -90,7 +90,6 @@ client_scripts {
 }
 
 server_scripts {
-    '@oxmysql/lib/MySQL.lua',
     'source/server/crypto_password.js',
     'config/config.lua',
     'config/media.lua',
