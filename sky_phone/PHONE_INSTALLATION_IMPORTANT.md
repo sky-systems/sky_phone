@@ -25,14 +25,16 @@ ensure pma-voice         # or your configured voice provider
 ensure sky_phone
 ```
 
-Use only one framework and one active inventory provider. If more than one inventory resource is running, set `Config.Bridge.Inventory` explicitly instead of relying on automatic detection.
+For [standalone mode](INSTALL.md#standalone-mode), omit the framework and inventory lines. Otherwise use only one framework and one active inventory provider. If more than one inventory resource is running, set `Config.Bridge.Inventory` explicitly instead of relying on automatic detection.
 
 ## 3. Check Sky Phone configuration
 
 Check `Config.PhoneConfigurator.Enabled` in **Part 1** of `sky_phone/config/config.lua` first.
 It is enabled by default. With it enabled, use **/phonepanel → Phone configurator → General**;
 Part 2 and `config/media.lua` edits are ignored, including on first start. With it disabled,
-edit Part 2 / `media.lua` directly and restart. Verify these values in the active configuration:
+edit Part 2 / `media.lua` directly and restart.
+
+For standalone servers, select `standalone` for both framework and inventory. Skip the item and shop steps and open the phone with the configured key. For servers using a framework, verify the following.
 
 1. `Config.Bridge.Inventory` matches the inventory that is actually started.
 2. `Config.Phone.Item` exactly matches the item key in the inventory.
@@ -150,7 +152,10 @@ mode, Part 2 of `config.lua` in file mode). These examples use the shipped names
     stack = false,
     close = true,
     consume = 0,
-    client = { export = "sky_phone.UseSimItem" },
+    client = {
+        export = "sky_phone.UseSimItem",
+        image = "https://cfx-nui-sky_phone/config/images/sky_phone_sim_registered.png",
+    },
 },
 
 ["sky_phone_sim_anonymous"] = {
@@ -159,7 +164,10 @@ mode, Part 2 of `config.lua` in file mode). These examples use the shipped names
     stack = false,
     close = true,
     consume = 0,
-    client = { export = "sky_phone.UseSimItem" },
+    client = {
+        export = "sky_phone.UseSimItem",
+        image = "https://cfx-nui-sky_phone/config/images/sky_phone_sim_anonymous.png",
+    },
 },
 ```
 

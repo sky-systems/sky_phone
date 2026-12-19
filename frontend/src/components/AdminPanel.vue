@@ -56,7 +56,7 @@ import type {
   AdminDevice,
 } from '@/types/admin'
 import type { LaunchablePhoneAppDefinition } from '@/types/apps'
-import { SkyButton, SkyField, SkyProvider } from '@/ui'
+import { SkyButton, SkyField, SkyProvider, SkyToggle } from '@/ui'
 import { GENERAL_CONFIGURATOR_GROUPS } from '@/utils/adminConfiguratorGeneral'
 import {
   configuratorPathName,
@@ -917,16 +917,6 @@ function updateConfiguratorInput(
   const target = event.target
   if (target instanceof HTMLInputElement) {
     updateConfiguratorField(field, target.value)
-  }
-}
-
-function updateConfiguratorToggle(
-  field: AdminConfiguratorField,
-  event: Event,
-): void {
-  const target = event.target
-  if (target instanceof HTMLInputElement) {
-    updateConfiguratorField(field, target.checked)
   }
 }
 
@@ -1982,6 +1972,7 @@ onBeforeUnmount(() => {
                     class="admin-panel-config-field"
                     :class="{
                       'is-structured': field.type === 'json',
+                      'is-toggle': field.type === 'boolean',
                       'is-dirty': Object.prototype.hasOwnProperty.call(
                         configuratorDrafts,
                         configuratorFieldKey(field),
@@ -2016,7 +2007,9 @@ onBeforeUnmount(() => {
                     </span>
 
                     <SkyField
-                      v-if="field.scope === 'media' && field.path === 'Provider'"
+                      v-if="
+                        field.scope === 'media' && field.path === 'Provider'
+                      "
                       component="div"
                       variant="control"
                       type="select"
@@ -2025,22 +2018,20 @@ onBeforeUnmount(() => {
                       :options="mediaProviderOptions"
                       :model-value="String(configuratorFieldValue(field) ?? '')"
                       :disabled="!admin.configurator.enabled || saving"
-                      @update:model-value="updateConfiguratorField(field, $event)"
+                      @update:model-value="
+                        updateConfiguratorField(field, $event)
+                      "
                     />
 
-                    <span
+                    <SkyToggle
                       v-else-if="field.type === 'boolean'"
-                      class="admin-panel-config-toggle"
-                    >
-                      <input
-                        type="checkbox"
-                        :aria-label="`${configuratorFieldLabel(field)} ${field.path}`"
-                        :checked="Boolean(configuratorFieldValue(field))"
-                        :disabled="!admin.configurator.enabled"
-                        @change="updateConfiguratorToggle(field, $event)"
-                      />
-                      <i></i>
-                    </span>
+                      :aria-label="`${configuratorFieldLabel(field)} ${field.path}`"
+                      :model-value="Boolean(configuratorFieldValue(field))"
+                      :disabled="!admin.configurator.enabled || saving"
+                      @update:model-value="
+                        updateConfiguratorField(field, $event)
+                      "
+                    />
 
                     <AdminConfigValueEditor
                       v-else-if="field.type === 'json'"
@@ -4555,6 +4546,10 @@ button:disabled {
   background: var(--admin-field-background);
 }
 
+.admin-panel-config-field.is-toggle {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .admin-panel-config-field.is-structured {
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
@@ -4576,7 +4571,6 @@ button:disabled {
   gap: calc(3 * var(--admin-unit));
 }
 
-.admin-panel-config-field__copy strong,
 .admin-panel-config-field__copy code {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4584,6 +4578,8 @@ button:disabled {
 }
 
 .admin-panel-config-field__copy strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-size: calc(10 * var(--admin-unit));
   font-weight: 600;
 }

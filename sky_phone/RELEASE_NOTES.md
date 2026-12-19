@@ -1,3 +1,51 @@
+# Sky Phone 1.8.0
+
+> [!WARNING]
+> **For server installation, download [sky_phone-1.8.0.zip](https://github.com/sky-systems/sky_phone/releases/download/1.8.0/sky_phone-1.8.0.zip) under Assets.**
+> Verify it with the [SHA-256 checksum](https://github.com/sky-systems/sky_phone/releases/download/1.8.0/sky_phone-1.8.0.zip.sha256). GitHub's source archives require a separate frontend build.
+
+## Changes
+
+- Run Sky Phone without a roleplay framework or inventory. Standalone mode includes a virtual phone and persistent cash and bank balances per Rockstar license.
+- Let companies close when the last employee goes off duty and become Available when the first one returns. You can enable either behavior independently.
+- Use Sky Voice for calls and radio, including microphone mute during calls and a receive-only secondary radio channel.
+- Phone and Messages now tell players when a call or message fails because they have no signal.
+- Show both SIM icons in ox_inventory directly from the phone resource.
+- The database bridge now uses oxmysql exports directly. Qbox and TGIANN housing queries go through the same bridge.
+
+## Update from 1.7.0
+
+For older installations, follow the intervening update instructions below first.
+
+1. Stop resources that use Sky Phone, then stop `sky_phone`. Back up the installed folder and database.
+2. Extract **sky_phone-1.8.0.zip**. Replace the entire `source/` folder, including its built UI. Copy `fxmanifest.lua`, `SOURCE.txt`, the four Markdown files listed below and `sql/install.sql`. Keep your existing configuration, credentials and server peppers. Both stream folders are unchanged.
+3. Update `config/locales/de.lua` and `config/locales/en.lua`. Reapply any custom wording to the bundled versions.
+4. In file mode, merge the two new `Config.Companies` options from `config/config.lua` and review `Config.Calls.VoiceProvider`. With the Phone Configurator enabled, use `/phonepanel` to review your saved settings. Both company options default to off.
+5. Keep `oxmysql` running before Sky Phone. Start your chosen framework, inventory and voice provider first. Run `refresh`, then `ensure sky_phone` and restart dependent resources. Startup creates `sky_phone_standalone_wallets` automatically. Use `sql/install.sql` only for fresh installations.
+6. Reconnect and check phone access, your active SIM and a call between two players. If you change ox_inventory item definitions, restart the full server before checking the icons.
+
+## Optional settings
+
+- **Standalone** — Set both `Config.Bridge.Framework` and `Config.Bridge.Inventory` to `"standalone"` in file mode or select both under **Phone configurator → General**. Save and restart Sky Phone. With `auto`, the phone falls back to standalone if no supported framework is running. The virtual inventory disables unique devices and physical SIMs. Disable Garage unless you configure a custom vehicle table. See [installation](https://github.com/sky-systems/sky_phone/blob/1.8.0/sky_phone/INSTALL.md#standalone-mode) for starting balances and the restricted `phonemoney` command.
+- **Companies** — `AutoCloseWhenNoStaffOnDuty` closes unstaffed companies at startup, when enabled and when the last employee goes off duty. Reopening requires staff on duty. `AutoOpenOnFirstDuty` sets the company to Available on the first arrival. Later arrivals preserve the current status.
+- **Voice** — Calls now default to `auto`, as radio already did. Both check Sky Voice, PMA Voice, YACA and SaltyChat in that order. Existing `pma` selections also prefer a running Sky Voice. Set `Config.Calls.VoiceProvider` and `Config.Radio.VoiceProvider` to `"sky"` to select it explicitly.
+- **SIM icons** — Existing local icons still work. To serve them from Sky Phone, use the `client.image` entries in the bundled `PHONE_INSTALLATION_IMPORTANT.md` examples.
+
+## Changed shipped files
+
+- `fxmanifest.lua`, `SOURCE.txt`, `README.md`, `INSTALL.md`, `PHONE_INSTALLATION_IMPORTANT.md` and `RELEASE_NOTES.md`
+- `config/config.lua`, `config/locales/{de,en}.lua` and `sql/install.sql`
+- `source/bridge/{inventory,shared}.lua`
+- `source/bridge/client/{calls,framework,helpnotify,inventory,notifications,radio}.lua`
+- `source/bridge/server/{database,framework,inventory,inventory_contract,permissions,voice}.lua`
+- `source/bridge/server/frameworks/*.lua`, `source/bridge/server/inventory/*.lua` and `source/bridge/server/housing/{qbx_properties,tgiann}.lua`
+- `source/client/{notifications,radio}.lua` and `source/server/{banking,calls,companies,db_migrate,garage,phone_configurator,radio}.lua`
+- `source/shared/config_default.lua` and the rebuilt `source/html/`
+
+[All changes since 1.7.0](https://github.com/sky-systems/sky_phone/compare/1.7.0...1.8.0)
+
+---
+
 # Sky Phone 1.7.0
 
 > [!WARNING]

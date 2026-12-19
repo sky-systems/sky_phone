@@ -4,28 +4,8 @@ local qb
 local esx_player_data
 local qb_metadata
 
-local function resolve_framework()
-    local configured = Config.Bridge.Framework
-    if configured ~= "auto" then
-        return configured
-    end
-
-    if GetResourceState("es_extended") == "started" then
-        return "esx"
-    end
-    if GetResourceState("qbx_core") == "started" then
-        return "qbox"
-    end
-    if GetResourceState("qb-core") == "started" then
-        return "qb"
-    end
-
-    -- No supported framework is running: use the standalone adapter.
-    return "standalone"
-end
-
 local function refresh_framework()
-    local resolved = resolve_framework()
+    local resolved = Bridge.Framework.Resolve(Config.Bridge.Framework)
     if resolved ~= "esx" and resolved ~= "qbox" and resolved ~= "qb" and resolved ~= "standalone" then
         error("[sky_phone] No supported framework is running. Configure Config.Bridge.Framework.")
     end
