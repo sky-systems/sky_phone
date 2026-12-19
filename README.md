@@ -61,7 +61,7 @@ The production frontend is included in the published release package, so a norma
 | **Feature depth** | 41 built-in apps covering communication, social roleplay, business, navigation, media, utilities, and entertainment. |
 | **LB Phone replacement** | Command-only migration with dry runs, progress output, safe retries, and removal of migration-created records. |
 | **Custom apps** | Native custom app APIs plus compatibility adapters for LB Phone, 17Movement, High Phone, Quasar Smartphone, and YSeries app contracts. |
-| **Server flexibility** | ESX, QBCore, and Qbox support with adapters for popular inventories, voice systems, garages, and housing resources. |
+| **Server flexibility** | Standalone, ESX, QBCore and Qbox support with adapters for popular inventories, voice systems, garages, and housing resources. |
 | **Ownership** | Readable source code, automatic database upgrades, customer-owned configuration, and no paid add-on packs required for the complete core experience. |
 | **Help when needed** | Installation and configuration help from the Sky-Systems community on the [official Discord](https://discord.gg/sky-systems). |
 
@@ -95,8 +95,8 @@ Snake advances one level every 10 points, cycles through six food appearances, a
 
 | Layer | Supported options |
 | --- | --- |
-| **Frameworks** | ESX Legacy, QBCore, Qbox |
-| **Inventories** | ak47_inventory, codem-inventory, core_inventory, jaksam_inventory, jpr-inventory, lj-inventory, mf-inventory, one_inventory, origen_inventory, ox_inventory, ps-inventory, qb-inventory, qs-inventory, smx-inventory, tgiann-inventory, hex_4_inventory, and native ESX inventory |
+| **Frameworks** | ESX Legacy, QBCore, Qbox or [standalone mode](sky_phone/INSTALL.md#standalone-mode) |
+| **Inventories** | ak47_inventory, codem-inventory, core_inventory, jaksam_inventory, jpr-inventory, lj-inventory, mf-inventory, one_inventory, origen_inventory, ox_inventory, ps-inventory, qb-inventory, qs-inventory, smx-inventory, tgiann-inventory, hex_4_inventory, native ESX inventory and the standalone virtual inventory |
 | **Calls** | YACA, PMA Voice, Sky Voice, SaltyChat |
 | **Radio** | YACA, PMA Voice, Sky Voice, SaltyChat |
 | **Housing** | RTX Housing, Quasar Housing, TGIANN House, VMS Housing, RX Housing, NoLag Properties, SN Properties, ESX Property, qbx_properties, TK Housing |
@@ -130,7 +130,7 @@ Optional invoice and bank adapters are documented in the [finance setup guide](s
 | --- | --- |
 | **Database** | MySQL or MariaDB |
 | **Database bridge** | `oxmysql` |
-| **Framework** | ESX Legacy (`es_extended`), QBCore (`qb-core`), or Qbox (`qbx_core`) |
+| **Framework** | ESX Legacy (`es_extended`), QBCore (`qb-core`), Qbox (`qbx_core`) or `standalone` |
 | **Inventory** | Choose one supported adapter from the table below |
 
 | Inventory (configuration value) | Metadata support | Unique Phones | Notes |
@@ -151,6 +151,7 @@ Optional invoice and bank adapters are documented in the [finance setup guide](s
 | `lj-inventory` (`lj`) | Yes | Yes | QBCore inventory with item `info` metadata |
 | `qb-inventory` (`qb`) | Yes | Yes | Uses item `info` metadata |
 | `hex_4_inventory` (`hex`) | **No metadata support** | **No, Unique Phones are not possible** | ESX only; Sky Phone automatically disables unique phones and physical SIM cards |
+| Virtual inventory (`standalone`) | No | No | Standalone mode only. Each player has one virtual phone and no physical SIM items. |
 | Native ESX inventory (`esx`) | **No metadata support** | **No, Unique Phones are not possible** | Count-based items; Sky Phone automatically disables unique phones and physical SIM cards |
 
 `hex_4_inventory` and native ESX inventory cannot persist per-item metadata. Sky Phone therefore forces `Config.Phone.Unique` and `Config.Sim.Enabled` to `false` at runtime whenever either adapter is active.
@@ -163,19 +164,7 @@ For configuration parity with `sky_base`, `qb-inv` is accepted as an alias for `
 
 ### Voice
 
-Phone calls support:
-
-- YACA
-- PMA Voice
-- SaltyChat
-
-The Radio app supports:
-
-- YACA
-- PMA Voice
-- SaltyChat
-
-Start the selected voice resource before Sky Phone.
+Calls and radio support Sky Voice, PMA Voice, YACA and SaltyChat. Start the selected voice resource before Sky Phone.
 
 ### Optional services
 
@@ -189,9 +178,9 @@ Start the selected voice resource before Sky Phone.
 
 1. Download and extract the latest published [Sky Phone release](https://github.com/sky-systems/sky_phone/releases/latest). Do not use GitHub's automatically generated "Source code" archives for a server installation because they do not contain the built frontend.
 2. Copy the included resource into your FiveM resources directory and keep its folder name `sky_phone`.
-3. Start `oxmysql`, your framework, inventory, and voice resource before Sky Phone.
+3. Start `oxmysql` and your chosen providers before Sky Phone. See [standalone mode](sky_phone/INSTALL.md#standalone-mode) to run without a framework or inventory.
 4. Choose the [configuration mode](#in-game-phone-configurator). SQL mode is enabled by default; change managed settings in `/phonepanel`, not in the Lua files.
-5. Add the required [inventory items and their images](#inventory-items). With **ox_inventory**, also remove the existing NPWD phone handler as described below.
+5. If using an inventory resource, add the required [inventory items and their images](#inventory-items). With **ox_inventory**, also remove the existing NPWD phone handler as described below.
 6. Add the two Phone ACE grants below, verify administrator group membership, then add `ensure sky_phone` to `server.cfg`.
 7. Restart the server and watch the console for warnings.
 
@@ -218,7 +207,8 @@ Sky Phone creates and upgrades its database tables automatically. A manual SQL i
 
 ### How players open the phone
 
-- Give the player the item configured in `Config.Phone.Item` (default: `phone`).
+- In standalone mode with virtual inventory, press the phone key (default `F1`).
+- For a physical inventory, give the player the item configured in `Config.Phone.Item` (default: `phone`).
 - Players can use that inventory item or press the configured keybind (default: `F1`).
 - The keybind still verifies server-side that the player owns a configured phone item; it does not bypass inventory ownership.
 - A SIM card is **not required to open or use the phone itself**. With `Config.Sim.Enabled = true`, only cellular features such as calls and messages require an inserted SIM.
@@ -874,11 +864,13 @@ Trusted server integrations can answer incoming calls and manage company call re
 Trusted server integrations can change the equipped phone's number through the [server number API](sky_phone/integrations/NUMBER_API.md).
 
 ```lua
-Config.Calls.VoiceProvider = "pma"
+Config.Calls.VoiceProvider = "auto"
 ```
 
 Supported values:
 
+- `auto`
+- `sky`
 - `yaca` or `yaca-voice`
 - `pma` or `pma-voice`
 - `saltychat` or `salty`
@@ -893,7 +885,7 @@ Phone adapts to the official YACA API families from 1.0.0 through 3.6.0, includi
 Config.Radio.VoiceProvider = "auto"
 ```
 
-Automatic selection checks YACA, PMA Voice, and SaltyChat. Restricted frequency ranges and job access are configured in `Config.Radio.LockedChannels`.
+Restricted frequency ranges and job access are configured in `Config.Radio.LockedChannels`.
 
 Radio display-name permissions are configured in `Config.Radio.DisplayName.AllowedJobs`.
 
@@ -999,6 +991,8 @@ The [TK Housing bridge](https://github.com/sky-systems/sky_phone/blob/1.5.0/docs
 The VMS Housing bridge lists owned, rented, and authorized shared properties and supports entrance waypoints and EasyShare. With item-based keys, register `house_key` as required by VMS. Phone treats a missing key as no key and still checks independently assigned permissions. [VMS Housing server exports](https://docs.vames-store.com/assets/vms_housing/developer-api/server-exports)
 
 ### Companies
+
+Under **Phone configurator → Companies**, enable automatic closing when the last employee goes off duty or automatic availability when the first one returns. Both settings default to off. In file mode, use `Config.Companies.AutoCloseWhenNoStaffOnDuty` and `Config.Companies.AutoOpenOnFirstDuty`. Automatic closing also applies on startup and when enabled. It prevents reopening without staff on duty. Later arrivals preserve the current status.
 
 Company jobs, public profiles, service numbers, services, permissions, locations, and default
 availability are configured under `Config.Companies.Definitions`. Definitions are not limited to the

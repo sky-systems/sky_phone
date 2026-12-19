@@ -1,6 +1,6 @@
 # Sky Phone — Server installation
 
-Sky Phone is a free, standalone FiveM phone for ESX, QBCore and Qbox.
+Sky Phone is a free FiveM phone for ESX, QBCore, Qbox and [standalone servers](INSTALL.md#standalone-mode).
 
 > [!WARNING]
 > **Use the prebuilt release ZIP for a server installation.**
