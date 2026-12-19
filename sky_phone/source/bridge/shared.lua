@@ -11,6 +11,25 @@ Bridge.Voice = {
     resources = { yaca = "yaca-voice", pma = "pma-voice", saltychat = "saltychat", sky = "sky_voice" }
 }
 
+function Bridge.Framework.Resolve(configured)
+    if configured ~= "auto" then
+        return configured
+    end
+
+    if GetResourceState("es_extended") == "started" then
+        return "esx"
+    end
+    if GetResourceState("qbx_core") == "started" then
+        return "qbox"
+    end
+    if GetResourceState("qb-core") == "started" then
+        return "qb"
+    end
+
+    -- No supported framework is running: use the standalone adapter.
+    return "standalone"
+end
+
 local voice_aliases = { ["yaca-voice"] = "yaca", ["pma-voice"] = "pma", salty = "saltychat" }
 local voice_order = { "sky", "pma", "yaca", "saltychat" }
 

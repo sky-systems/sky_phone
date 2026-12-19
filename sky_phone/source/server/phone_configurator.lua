@@ -1847,16 +1847,16 @@ function SkyPhoneConfigurator.Save(expected_revision, changes, actor_identifier,
     end
 
     local candidate_config = deserialize_value(next_config)
-    local framework = candidate_config.Bridge.Framework
+    local framework = Bridge.Framework.Resolve(candidate_config.Bridge.Framework)
     local inventory = candidate_config.Bridge.Inventory
-    if framework ~= "auto" and framework ~= "esx" and framework ~= "qb"
+    if framework ~= "esx" and framework ~= "qb"
         and framework ~= "qbox" and framework ~= "standalone" then
         Bridge.Debug("warn", "[sky_phone] Rejected unknown framework: %s", tostring(framework))
         return { success = false, error = "invalid_value" }
     end
     if inventory ~= "auto" then
         local _, adapter = Bridge.Inventory.ResolveAdapter(inventory, framework)
-        if not adapter or (adapter.framework and adapter.framework ~= framework and framework ~= "auto") then
+        if not adapter or (adapter.framework and adapter.framework ~= framework) then
             Bridge.Debug("warn", "[sky_phone] Invalid inventory '%s' for framework '%s'.", tostring(inventory), framework)
             return { success = false, error = "invalid_value" }
         end
