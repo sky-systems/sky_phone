@@ -12,14 +12,12 @@ local function decode_array(value)
 end
 
 local function query_properties(identifier)
-    local success, properties = pcall(function()
-        return MySQL.query.await([[
-            SELECT id, property_name, owner, keyholders, coords, garage
-            FROM properties
-            WHERE owner = ? OR JSON_CONTAINS(keyholders, JSON_QUOTE(?))
-            ORDER BY property_name ASC, id ASC
-        ]], { identifier, identifier })
-    end)
+    local success, properties = pcall(Bridge.Database.Query, [[
+        SELECT id, property_name, owner, keyholders, coords, garage
+        FROM properties
+        WHERE owner = ? OR JSON_CONTAINS(keyholders, JSON_QUOTE(?))
+        ORDER BY property_name ASC, id ASC
+    ]], { identifier, identifier })
     if not success or type(properties) ~= "table" then
         Bridge.Debug("error", "[sky_phone] qbx_properties overview query failed: %s", tostring(properties))
         return nil
@@ -28,13 +26,11 @@ local function query_properties(identifier)
 end
 
 local function query_property(property_id)
-    local success, property = pcall(function()
-        return MySQL.single.await([[
-            SELECT id, property_name, owner, keyholders, coords, garage
-            FROM properties
-            WHERE id = ?
-        ]], { property_id })
-    end)
+    local success, property = pcall(Bridge.Database.Single, [[
+        SELECT id, property_name, owner, keyholders, coords, garage
+        FROM properties
+        WHERE id = ?
+    ]], { property_id })
     if not success then
         Bridge.Debug("error", "[sky_phone] qbx_properties property query failed: %s", tostring(property))
         return nil, "provider_error"
@@ -95,14 +91,12 @@ local function garage_counts(identifier)
     if GetResourceState("qbx_garages") ~= "started" then
         return {}
     end
-    local success, rows = pcall(function()
-        return MySQL.query.await([[
-            SELECT garage, COUNT(*) AS stored_count
-            FROM player_vehicles
-            WHERE citizenid = ? AND state = 1 AND garage IS NOT NULL
-            GROUP BY garage
-        ]], { identifier })
-    end)
+    local success, rows = pcall(Bridge.Database.Query, [[
+        SELECT garage, COUNT(*) AS stored_count
+        FROM player_vehicles
+        WHERE citizenid = ? AND state = 1 AND garage IS NOT NULL
+        GROUP BY garage
+    ]], { identifier })
     if not success or type(rows) ~= "table" then
         Bridge.Debug("error", "[sky_phone] qbx_properties garage status query failed: %s", tostring(rows))
         return {}
@@ -260,7 +254,7 @@ local function execute_key_action(source, action, data)
         if access_for(property, target_identifier) then
             return { success = false, error = "key_already_exists" }
         end
-        local affected = MySQL.update.await([[
+        local affected = Bridge.Database.Update([[
             UPDATE properties
             SET keyholders = JSON_ARRAY_APPEND(
                 CASE WHEN JSON_TYPE(keyholders) = 'ARRAY' THEN keyholders ELSE JSON_ARRAY() END,
@@ -279,7 +273,7 @@ local function execute_key_action(source, action, data)
     if type(target_identifier) ~= "string" or target_identifier == "" then
         return { success = false, error = "invalid_target" }
     end
-    local affected = MySQL.update.await([[
+    local affected = Bridge.Database.Update([[
         UPDATE properties
         SET keyholders = JSON_REMOVE(
             keyholders,
