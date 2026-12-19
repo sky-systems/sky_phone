@@ -33,13 +33,17 @@ function Bridge.Framework.RegisterJobEvents(on_change)
         AddEventHandler("esx:playerLoaded", refresh)
         AddEventHandler("esx:setJob", refresh)
         AddEventHandler("esx:playerDropped", unload)
-    else
+    elseif configured_framework == "qb" or configured_framework == "qbox" then
         AddEventHandler("QBCore:Server:PlayerLoaded", function(player)
             refresh(player.PlayerData.source)
         end)
         AddEventHandler("QBCore:Server:OnJobUpdate", refresh)
         AddEventHandler("QBCore:Server:SetDuty", refresh)
         AddEventHandler("QBCore:Server:OnPlayerUnload", unload)
+    elseif configured_framework == "standalone" then
+        AddEventHandler("playerJoining", function()
+            refresh(source)
+        end)
     end
 end
 

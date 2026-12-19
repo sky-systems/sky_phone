@@ -1813,12 +1813,6 @@ local function notify_sim(sim_id, event_name, payload)
 end
 
 local function notify_source(source, event_name, payload)
-    -- Profile refreshes only carry an area and company ID. Avoid device and settings
-    -- queries for every player on each shift change. Reads still check permissions.
-    if event_name == "sky_phone:companies:changed" and not payload.requestId then
-        TriggerClientEvent(event_name, source, { area = payload.area, companyId = payload.companyId })
-        return
-    end
     local device = SkyPhoneDeviceDirectory.GetOnlineBySource(source)
     if not device then
         return
@@ -1875,23 +1869,23 @@ local function notify_identifier(identifier, company_id, event_name, payload)
     end
 end
 
+-- A configuration refresh can affect every company, including removals.
+-- Invalidate the public directory once and send work changes to eligible employees only.
 local function emit_public_change(company_id)
     local definition = definitions[company_id]
-    if not definition then
-        return
+    if company_id and not definition then return end
+    if not company_id or definition.Public then
+        TriggerClientEvent("sky_phone:companies:changed", -1, { area = "directory", companyId = company_id })
     end
-    notify_company(company_id, "sky_phone:companies:changed", {
-        area = "work",
-        companyId = company_id,
-    })
-    if not definition.Public then
-        return
-    end
+    local work = { area = "work", companyId = company_id }
     for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
-        notify_source(tonumber(player_source) or player_source, "sky_phone:companies:changed", {
-            area = "directory",
-            companyId = company_id,
-        })
+        local target = tonumber(player_source)
+        local job = Bridge.Framework.GetJob(target)
+        local member_company = definitions_by_job[job.name]
+        if member_company and (not company_id or member_company == company_id)
+            and (tonumber(job.grade) or 0) >= permission_grade(definitions[member_company], "WorkQueue") then
+            TriggerClientEvent("sky_phone:companies:changed", target, work)
+        end
     end
 end
 
@@ -1992,9 +1986,7 @@ refresh_company_duty()
 AddEventHandler("sky_phone:configurator:serverUpdated", function()
     refresh_runtime_configuration()
     refresh_company_duty()
-    for _, company_id in ipairs(definition_ids) do
-        emit_public_change(company_id)
-    end
+    emit_public_change()
 end)
 
 local function emit_request_change(row, customer, company, excluded_source)
