@@ -436,7 +436,7 @@ Find the Sky Phone item images in `sky_phone/config/images/`.
 | `sky_phone_sim_anonymous` | `sky_phone_sim_anonymous.png` |
 | `radiotowerparts` (optional physical tower repairs) | `radiotowerparts.png` |
 
-Copy these PNG files into your inventory's item image directory. For the default `ox_inventory` image path, use `ox_inventory/web/images/`. Other inventories use their own image directory; the QBCore-style definitions below already name the matching files. If you change an item name in `Config.Phone` or `Config.Sim`, give its image the same name expected by your inventory.
+The ox_inventory examples below serve the SIM images directly from Sky Phone. With the default ox_inventory image path, copy the other icons your setup uses to `ox_inventory/web/images/`. For QBCore-style inventories, copy the matching icons into the inventory's item image directory. If you change an item name in `Config.Phone` or `Config.Sim`, check the image name expected by your inventory.
 
 Use your inventory's existing image for `lockpick`. If your release ZIP predates the tower icon, use the PNG download in the [physical tower item setup](https://www.sky-systems.net/docs/scripts/free-phone/inventory-items#physical-tower-items).
 
@@ -499,7 +499,10 @@ Default entries in `ox_inventory/data/items.lua` for unique phones with physical
     stack = false,
     close = true,
     consume = 0,
-    client = { export = "sky_phone.UseSimItem" },
+    client = {
+        export = "sky_phone.UseSimItem",
+        image = "https://cfx-nui-sky_phone/config/images/sky_phone_sim_registered.png",
+    },
 },
 
 ["sky_phone_sim_anonymous"] = {
@@ -508,7 +511,10 @@ Default entries in `ox_inventory/data/items.lua` for unique phones with physical
     stack = false,
     close = true,
     consume = 0,
-    client = { export = "sky_phone.UseSimItem" },
+    client = {
+        export = "sky_phone.UseSimItem",
+        image = "https://cfx-nui-sky_phone/config/images/sky_phone_sim_anonymous.png",
+    },
 },
 ```
 
