@@ -8,6 +8,7 @@ import {
   SkyList,
   SkyField,
   SkyAppPage,
+  SkyNotification,
   SkyProvider,
   SkySegmented,
   SkySegmentedButton,
@@ -110,6 +111,9 @@ const contactNumber = ref('')
 const contactAvatarMediaId = ref<number | null>(null)
 const contactAvatarUrl = ref('')
 const error = ref('')
+const dialError = ref('')
+let dialErrorTimer: ReturnType<typeof setTimeout> | undefined
+let dialAttempt = 0
 const callMoreOpened = ref(false)
 const callKeypadOpened = ref(false)
 const inCallKeypad = ref('')
@@ -461,11 +465,22 @@ function triggerContactAction(action: ContactProfileAction): void {
 }
 
 async function startCall(number: string, video = false): Promise<void> {
+  const attempt = ++dialAttempt
+  const imei = phone.device?.imei
   error.value = ''
+  clearTimeout(dialErrorTimer)
+  dialError.value = ''
   const response = await calls.dial(number, video)
-  if (!response.success) {
-    error.value = phone.t(`Apps.phone.errors.${response.error ?? 'default'}`)
+  if (
+    response.success ||
+    attempt !== dialAttempt ||
+    !phone.isOpen ||
+    phone.device?.imei !== imei
+  ) {
+    return
   }
+  dialError.value = calls.dialErrorText(response.error)
+  dialErrorTimer = setTimeout(() => (dialError.value = ''), 4000)
 }
 
 async function answerCall(video = false): Promise<void> {
@@ -795,6 +810,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  dialAttempt++
+  clearTimeout(dialErrorTimer)
   window.removeEventListener('keydown', handleKeypadKeyboard)
 })
 </script>
@@ -1939,6 +1956,12 @@ onBeforeUnmount(() => {
       }}</sky-dialog-button>
     </template>
   </sky-dialog>
+
+  <SkyNotification
+    :opened="Boolean(dialError)"
+    :text="dialError"
+    @click="dialError = ''"
+  />
 </template>
 
 <style scoped>

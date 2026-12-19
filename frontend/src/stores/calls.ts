@@ -185,6 +185,13 @@ export const useCallsStore = defineStore('calls', () => {
     return response
   }
 
+  function dialErrorText(error?: string): string {
+    if (error === 'no_signal') return phone.t('Cellular.actionNeedsSignal')
+    const path = `Apps.phone.errors.${error ?? 'default'}`
+    const message = phone.t(path)
+    return message === path ? phone.t('Apps.phone.errors.default') : message
+  }
+
   async function videoAction(
     action: 'request' | 'accept' | 'decline' | 'stop',
   ): Promise<NuiResponse> {
@@ -323,6 +330,7 @@ export const useCallsStore = defineStore('calls', () => {
     decline,
     deleteContact,
     dial,
+    dialErrorText,
     elapsedSeconds,
     hangup,
     loadContacts,
