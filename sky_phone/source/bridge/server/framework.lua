@@ -27,3 +27,37 @@ Bridge.Framework.Name = configured_framework
 function Bridge.Framework.GetName()
     return Bridge.Framework.Name
 end
+
+-- Only listen for server-side framework events. A character can log out without disconnecting.
+function Bridge.Framework.RegisterJobEvents(on_change)
+    local function refresh(player_source)
+        on_change(player_source, false)
+    end
+    local function unload(player_source)
+        on_change(player_source, true)
+    end
+
+    if configured_framework == "esx" then
+        AddEventHandler("esx:playerLoaded", refresh)
+        AddEventHandler("esx:setJob", refresh)
+        AddEventHandler("esx:playerDropped", unload)
+    elseif configured_framework == "qb" or configured_framework == "qbox" then
+        AddEventHandler("QBCore:Server:PlayerLoaded", function(player)
+            refresh(player.PlayerData.source)
+        end)
+        AddEventHandler("QBCore:Server:OnJobUpdate", refresh)
+        AddEventHandler("QBCore:Server:SetDuty", refresh)
+        AddEventHandler("QBCore:Server:OnPlayerUnload", unload)
+    elseif configured_framework == "standalone" then
+        AddEventHandler("playerJoining", function()
+            refresh(source)
+        end)
+    end
+end
+
+if configured_framework ~= "esx" then
+    function Bridge.Framework.GetOnDutyJob(source)
+        local job = Bridge.Framework.GetJob(source)
+        if job.onDuty then return job.name end
+    end
+end

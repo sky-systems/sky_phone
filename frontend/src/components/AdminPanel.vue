@@ -354,6 +354,9 @@ const filteredConfiguratorSections = computed(() => {
       section.fields.some(
         (field) =>
           field.label.toLocaleLowerCase(phone.lang).includes(needle) ||
+          configuratorFieldLabel(field)
+            .toLocaleLowerCase(phone.lang)
+            .includes(needle) ||
           field.path.toLocaleLowerCase(phone.lang).includes(needle) ||
           configuratorStructureContains(field.structure, needle),
       ),
@@ -551,6 +554,11 @@ const configuratorEditorLabels = computed<AdminConfigEditorLabels>(() => ({
     ['Apps.skypic', phone.t('Apps.skypic.name')],
     ['CellTowers', phone.t('Cellular.group')],
     ['Phone.DisabledControls', t('configurator.phoneDisabledControlsLabel')],
+    [
+      'Companies.AutoCloseWhenNoStaffOnDuty',
+      t('configurator.companyAutoCloseLabel'),
+    ],
+    ['Companies.AutoOpenOnFirstDuty', t('configurator.companyAutoOpenLabel')],
     ...['Enabled', 'Towers', 'Props', 'OfflineApps', 'OnlineActions'].map(
       (key) => [`CellTowers.${key}`, phone.t(`Cellular.labels.${key}`)],
     ),
@@ -866,6 +874,10 @@ async function discardAndContinue(): Promise<void> {
   pendingAction.value = null
   discardDialog.value = false
   if (action) await runAction(action)
+}
+
+function configuratorFieldLabel(field: AdminConfiguratorField): string {
+  return configuratorEditorLabels.value.fieldNames?.[field.path] ?? field.label
 }
 
 function configuratorFieldKey(field: AdminConfiguratorField): string {
@@ -1980,10 +1992,7 @@ onBeforeUnmount(() => {
                       v-if="!configuratorFieldRepeatsSection(field)"
                       class="admin-panel-config-field__copy"
                     >
-                      <strong>{{
-                        configuratorEditorLabels.fieldNames?.[field.path] ??
-                        field.label
-                      }}</strong>
+                      <strong>{{ configuratorFieldLabel(field) }}</strong>
                       <small
                         :title="
                           configuratorDescription(
@@ -2025,7 +2034,7 @@ onBeforeUnmount(() => {
                     >
                       <input
                         type="checkbox"
-                        :aria-label="`${field.label} ${field.path}`"
+                        :aria-label="`${configuratorFieldLabel(field)} ${field.path}`"
                         :checked="Boolean(configuratorFieldValue(field))"
                         :disabled="!admin.configurator.enabled"
                         @change="updateConfiguratorToggle(field, $event)"
@@ -2037,7 +2046,7 @@ onBeforeUnmount(() => {
                       v-else-if="field.type === 'json'"
                       :model-value="configuratorFieldValue(field)"
                       :structure="field.structure"
-                      :aria-label="`${configuratorEditorLabels.fieldNames?.[field.path] ?? field.label} ${field.path}`"
+                      :aria-label="`${configuratorFieldLabel(field)} ${field.path}`"
                       :describe="configuratorDescription"
                       :labels="configuratorEditorLabels"
                       :disabled="!admin.configurator.enabled || saving"

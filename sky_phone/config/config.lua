@@ -1500,6 +1500,11 @@ if IsDuplicityVersion() then
 
     Config.Companies = {
         Enabled = true,
+        -- Close unstaffed companies when enabled, at startup and when the last employee leaves duty.
+        -- While enabled, reopening requires at least one employee on duty.
+        AutoCloseWhenNoStaffOnDuty = false,
+        -- Set Available when the first employee goes on duty. Later arrivals leave the status alone.
+        AutoOpenOnFirstDuty = false,
         PageSize = 20,
         MaximumPageSize = 50,
         MaximumOpenRequestsPerSim = 5,

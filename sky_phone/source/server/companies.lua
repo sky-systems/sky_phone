@@ -4,6 +4,8 @@ SkyPhoneCompanies = {}
 local definitions = {}
 local definition_ids = {}
 local definitions_by_job = {}
+local duty_by_source = {}
+local duty_counts
 local service_lines_by_number = {}
 local call_availability = {}
 local round_robin_positions = {}
@@ -173,6 +175,11 @@ local function validate_configuration(configuration)
     end
     if type(company_config.Enabled) ~= "boolean" then
         return nil, "[sky_phone] Config.Companies.Enabled must be a boolean."
+    end
+    for _, key in ipairs({ "AutoCloseWhenNoStaffOnDuty", "AutoOpenOnFirstDuty" }) do
+        if company_config[key] ~= nil and type(company_config[key]) ~= "boolean" then
+            return nil, ("[sky_phone] Config.Companies.%s must be a boolean."):format(key)
+        end
     end
     for _, field in ipairs({
         { "PageSize", 1000 },
@@ -1088,6 +1095,10 @@ local function current_announcement(company_id)
     } or nil
 end
 
+local function must_stay_closed(company_id)
+    return duty_counts and Config.Companies.AutoCloseWhenNoStaffOnDuty and not duty_counts[company_id]
+end
+
 local function company_payload(company_id, include_inactive_services)
     local definition = definitions[company_id]
     local row = definition and profile_row(company_id) or nil
@@ -1097,7 +1108,9 @@ local function company_payload(company_id, include_inactive_services)
     local services = company_services(company_id, include_inactive_services)
     local availability = row.availability
     local availability_expires = tonumber(row.availability_expires_at_unix)
-    if availability_expires and availability_expires <= os.time() then
+    if must_stay_closed(company_id) then
+        availability = "closed"
+    elseif availability_expires and availability_expires <= os.time() then
         availability = definition.DefaultAvailability or "closed"
     end
     local location = nil
@@ -1856,31 +1869,124 @@ local function notify_identifier(identifier, company_id, event_name, payload)
     end
 end
 
+-- A configuration refresh can affect every company, including removals.
+-- Invalidate the public directory once and send work changes to eligible employees only.
 local function emit_public_change(company_id)
     local definition = definitions[company_id]
-    if not definition then
-        return
+    if company_id and not definition then return end
+    if not company_id or definition.Public then
+        TriggerClientEvent("sky_phone:companies:changed", -1, { area = "directory", companyId = company_id })
     end
-    notify_company(company_id, "sky_phone:companies:changed", {
-        area = "work",
-        companyId = company_id,
-    })
-    if not definition.Public then
-        return
-    end
+    local work = { area = "work", companyId = company_id }
     for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
-        notify_source(tonumber(player_source) or player_source, "sky_phone:companies:changed", {
-            area = "directory",
-            companyId = company_id,
-        })
+        local target = tonumber(player_source)
+        local job = Bridge.Framework.GetJob(target)
+        local member_company = definitions_by_job[job.name]
+        if member_company and (not company_id or member_company == company_id)
+            and (tonumber(job.grade) or 0) >= permission_grade(definitions[member_company], "WorkQueue") then
+            TriggerClientEvent("sky_phone:companies:changed", target, work)
+        end
     end
 end
 
+local function set_duty_availability(company_ids, availability)
+    if #company_ids == 0 then return false end
+    local placeholders, parameters = {}, { availability, availability }
+    for index, company_id in ipairs(company_ids) do
+        placeholders[index] = "?"
+        parameters[index + 2] = company_id
+    end
+
+    -- A temporary override from the previous shift must not expire into a different status.
+    local result = Bridge.Database.Query(([[
+        UPDATE `sky_phone_company_profiles`
+        SET `availability` = ?, `availability_updated_by` = NULL,
+            `availability_updated_at` = CURRENT_TIMESTAMP, `availability_expires_at` = NULL,
+            `revision` = `revision` + 1, `mutation_token` = NULL
+        WHERE (`availability` <> ? OR `availability_expires_at` IS NOT NULL) AND `company_id` IN (%s)
+    ]]):format(table.concat(placeholders, ", ")), parameters)
+    return result.affectedRows > 0
+end
+
+-- A rapid shift change can arrive while SQL yields. Keep one writer per company.
+local pending_availability = {}
+local function queue_duty_availability(company_id, availability)
+    local pending = pending_availability[company_id]
+    pending_availability[company_id] = availability
+    if pending then return end
+
+    CreateThread(function()
+        local changed = false
+        repeat
+            local target = pending_availability[company_id]
+            local ok, result = pcall(set_duty_availability, { company_id }, target)
+            if not ok then
+                pending_availability[company_id] = nil
+                error(result)
+            end
+            changed = changed or result
+        until pending_availability[company_id] == target
+        pending_availability[company_id] = nil
+        if changed then emit_public_change(company_id) end
+    end)
+end
+
+local function record_player_duty(player_source, unloaded)
+    if not duty_counts then return end
+    local id = tonumber(player_source)
+    local job = not unloaded and Bridge.Framework.GetOnDutyJob(id)
+    local company_id = definitions_by_job[job]
+    local previous = duty_by_source[id]
+    if previous == company_id then return end
+    duty_by_source[id] = company_id
+    if company_id then
+        duty_counts[company_id] = (duty_counts[company_id] or 0) + 1
+    end
+    if previous then
+        local remaining = duty_counts[previous] - 1
+        duty_counts[previous] = remaining > 0 and remaining or nil
+    end
+    return previous, company_id
+end
+
+local function update_player_duty(player_source, unloaded)
+    local previous, current = record_player_duty(player_source, unloaded)
+    if previous and must_stay_closed(previous) then
+        queue_duty_availability(previous, "closed")
+    end
+    if current and duty_counts[current] == 1 and Config.Companies.AutoOpenOnFirstDuty then
+        queue_duty_availability(current, "available")
+    end
+end
+
+local function refresh_company_duty()
+    duty_by_source = {}
+    duty_counts = nil
+    if not Config.Companies.Enabled
+        or not (Config.Companies.AutoCloseWhenNoStaffOnDuty or Config.Companies.AutoOpenOnFirstDuty)
+        or not SkyPhoneAppDatabase.Enabled("companies") then
+        return
+    end
+    -- Rebuilding the roster on startup or configuration saves is not a new shift.
+    duty_counts = {}
+    for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
+        record_player_duty(player_source, false)
+    end
+    if not Config.Companies.AutoCloseWhenNoStaffOnDuty then return end
+    local unstaffed = {}
+    for _, company_id in ipairs(definition_ids) do
+        if not duty_counts[company_id] then unstaffed[#unstaffed + 1] = company_id end
+    end
+    set_duty_availability(unstaffed, "closed")
+end
+
+Bridge.Framework.RegisterJobEvents(update_player_duty)
+refresh_company_duty()
+
 AddEventHandler("sky_phone:configurator:serverUpdated", function()
     refresh_runtime_configuration()
-    for _, company_id in ipairs(definition_ids) do
-        emit_public_change(company_id)
-    end
+    refresh_company_duty()
+    emit_public_change()
 end)
 
 local function emit_request_change(row, customer, company, excluded_source)
@@ -3100,6 +3206,10 @@ Bridge.Callbacks.Register("sky_phone:companies:update-availability", function(so
     if expiry == false then
         return { success = false, error = "invalid_expiration" }
     end
+    local requires_staff = availability ~= "closed" or expiry ~= nil
+    if requires_staff and must_stay_closed(member.company_id) then
+        return { success = false, error = "no_staff_on_duty" }
+    end
     local mutation_token = uuid()
     local audit_id = uuid()
     local update_query
@@ -3140,6 +3250,11 @@ Bridge.Callbacks.Register("sky_phone:companies:update-availability", function(so
     end
     if not audit_committed(audit_id) then
         return { success = false, error = "revision_conflict" }
+    end
+    -- A shift can end while the transaction is in flight.
+    if requires_staff and must_stay_closed(member.company_id) then
+        queue_duty_availability(member.company_id, "closed")
+        return { success = false, error = "no_staff_on_duty" }
     end
     emit_public_change(member.company_id)
     return { success = true, data = company_mutation_payload(source, member.company_id) }
@@ -3587,6 +3702,7 @@ end)
 AddEventHandler("playerDropped", function()
     SkyPhoneCompanies.ClearCallAvailability(source)
     member_tokens[source] = nil
+    update_player_duty(source, true)
 end)
 
 AddEventHandler("onResourceStop", function(resource_name)
