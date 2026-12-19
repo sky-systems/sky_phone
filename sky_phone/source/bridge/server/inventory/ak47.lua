@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 if Bridge.Inventory.Name ~= "ak47" then
     return
 end

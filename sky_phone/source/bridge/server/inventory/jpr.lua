@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 if Bridge.Inventory.Name ~= "jpr" then
     return
 end

@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 if Bridge.Inventory.Name ~= "smx" then
     return
 end

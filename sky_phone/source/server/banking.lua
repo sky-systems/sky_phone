@@ -173,10 +173,12 @@ Bridge.Callbacks.Register("sky_phone:banking:transfer", function(source, data)
         or Bridge.Framework.GetIdentifier(target) ~= target_identifier then
         return { success = false, error = "target_not_found" }
     end
-    if not Bridge.Framework.RemoveMoney(source, "bank", amount) then
+    if Bridge.Framework.TransferBank then
+        local success, reason = Bridge.Framework.TransferBank(source, transfer)
+        if not success then return { success = false, error = reason } end
+    elseif not Bridge.Framework.RemoveMoney(source, "bank", amount) then
         return { success = false, error = "insufficient_funds" }
-    end
-    if not Bridge.Framework.AddMoney(target, "bank", amount) then
+    elseif not Bridge.Framework.AddMoney(target, "bank", amount) then
         Bridge.Framework.AddMoney(source, "bank", amount)
         return { success = false, error = "transfer_failed" }
     end

@@ -1123,12 +1123,12 @@ const adminPanelFallbackLocales = {
           Framework: {
             label: 'Framework',
             description:
-              'Choose the running framework, or auto for detection. Restart sky_phone after changing the framework.',
+              'Choose standalone to use Rockstar licenses and Phone wallets without a framework. Auto detects a running framework first. Restart sky_phone after changes.',
           },
           Inventory: {
             label: 'Inventory',
             description:
-              'Choose the active inventory adapter. Restart sky_phone after changing providers. Native ESX and hex cannot store unique phones or physical SIMs.',
+              'Standalone gives every player a phone without an inventory. Standalone, native ESX and hex disable unique phones and physical SIMs. Restart sky_phone after changes.',
           },
           Locale: {
             label: 'Server language',

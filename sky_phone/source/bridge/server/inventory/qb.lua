@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 if Bridge.Inventory.Name ~= "qb" and Bridge.Inventory.Name ~= "lj" then
     return
 end

@@ -1,10 +1,12 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 local framework_name = Bridge.Framework.GetName()
 local configured_inventory, selected_adapter = Bridge.Inventory.ResolveAdapter(Config.Bridge.Inventory, framework_name)
 
 if not selected_adapter then
     error(("[sky_phone] Unsupported or unavailable inventory '%s'. Configure a supported inventory adapter."):format(tostring(configured_inventory)))
 end
-if GetResourceState(selected_adapter.resource) ~= "started" then
+if selected_adapter.resource and GetResourceState(selected_adapter.resource) ~= "started" then
     error(("[sky_phone] Inventory '%s' is configured, but resource '%s' is not started.")
         :format(tostring(configured_inventory), selected_adapter.resource))
 end
@@ -37,7 +39,8 @@ end
 
 enforce_metadata_compatibility()
 
-AddEventHandler("sky_phone:configurator:serverUpdated", enforce_metadata_compatibility)
+-- Reapply the active adapter limits after a Configurator save.
+Bridge.Inventory.EnforceMetadataCompatibility = enforce_metadata_compatibility
 
 function Bridge.Inventory.NormalizeItem(item, metadata_field, fallback_slot)
     if type(item) ~= "table" then

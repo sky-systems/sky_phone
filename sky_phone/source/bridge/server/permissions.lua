@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 -- Standalone ACE registration. No framework role/job fallback and no external Sky state.
 local resource_name = GetCurrentResourceName()
 local resource_principal = "resource." .. resource_name

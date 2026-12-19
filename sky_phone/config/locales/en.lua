@@ -24,6 +24,21 @@ Locales["en"] = {
         verified = "verified",
         unverified = "unverified",
     },
+    StandaloneMoneyCommand = {
+        failed = "Could not confirm the balance change. Check the balance before trying again.",
+        title = "Bank",
+        usage = "Usage: /{command} <player id> <cash|bank> <amount>. A negative amount removes money.",
+        noPermission = "You do not have permission to change phone balances.",
+        notFound = "Player {id} is not online or has no Rockstar license.",
+        negative = "That change would make the balance negative.",
+        updated = "{name} now has {amount} in {account}.",
+        cash = "cash",
+        bank = "the bank",
+    },
+    StandaloneFramework = {
+        playerJob = "Player",
+        staffJob = "Staff",
+    },
     PicstagramCommand = {
         usage = "Usage: /{command} <@handle> <on|off>",
         noPermission = "You do not have permission to manage Picstagram verification.",
@@ -723,11 +738,11 @@ Locales["en"] = {
                         Bridge = {
                             Framework = {
                                 label = "Framework",
-                                description = "Choose the running framework, or auto for detection. Restart sky_phone after changing the framework.",
+                                description = "Choose standalone to use Rockstar licenses and Phone wallets without a framework. Auto detects a running framework first. Restart sky_phone after changes.",
                             },
                             Inventory = {
                                 label = "Inventory",
-                                description = "Choose the active inventory adapter. Restart sky_phone after changing providers. Native ESX and hex cannot store unique phones or physical SIMs.",
+                                description = "Standalone gives every player a phone without an inventory. Standalone, native ESX and hex disable unique phones and physical SIMs. Restart sky_phone after changes.",
                             },
                             Locale = {
                                 label = "Server language",

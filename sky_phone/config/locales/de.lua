@@ -24,6 +24,21 @@ Locales["de"] = {
         verified = "verifiziert",
         unverified = "nicht verifiziert",
     },
+    StandaloneMoneyCommand = {
+        failed = "Die Änderung konnte nicht bestätigt werden. Prüfe den Kontostand vor einem erneuten Versuch.",
+        title = "Bank",
+        usage = "Verwendung: /{command} <Spieler-ID> <cash|bank> <Betrag>. Ein negativer Betrag zieht Geld ab.",
+        noPermission = "Du darfst keine Telefon-Guthaben ändern.",
+        notFound = "Spieler {id} ist nicht online oder hat keine Rockstar-Lizenz.",
+        negative = "Diese Änderung würde den Kontostand ins Minus bringen.",
+        updated = "{name} hat jetzt {amount} ({account}).",
+        cash = "Bargeld",
+        bank = "Bankkonto",
+    },
+    StandaloneFramework = {
+        playerJob = "Spieler",
+        staffJob = "Team",
+    },
     PicstagramCommand = {
         usage = "Verwendung: /{command} <@handle> <on|off>",
         noPermission = "Du darfst die Picstagram-Verifizierung nicht verwalten.",
@@ -723,11 +738,11 @@ Locales["de"] = {
                         Bridge = {
                             Framework = {
                                 label = "Framework",
-                                description = "Laufendes Framework wählen oder mit auto automatisch erkennen lassen. Nach einem Wechsel sky_phone neu starten.",
+                                description = "Standalone nutzt Rockstar-Lizenzen und eigene Konten ohne Framework. Auto erkennt zuerst laufende Frameworks. Nach einem Wechsel sky_phone neu starten.",
                             },
                             Inventory = {
                                 label = "Inventar",
-                                description = "Aktiven Inventar-Adapter wählen. Nach einem Wechsel sky_phone neu starten. Native ESX und hex unterstützen keine Einzelgeräte oder physischen SIMs.",
+                                description = "Bei Standalone erhält jeder Spieler ein Telefon ohne Inventar. Standalone, natives ESX und hex deaktivieren Einzelgeräte und physische SIMs. Nach einem Wechsel sky_phone neu starten.",
                             },
                             Locale = {
                                 label = "Serversprache",

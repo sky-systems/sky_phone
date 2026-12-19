@@ -247,6 +247,9 @@ local function storage_config()
     if Bridge.Framework.GetName() == "esx" then
         return "owned_vehicles", "owner", system == "auto" and "esx" or system
     end
+    if Bridge.Framework.GetName() == "standalone" then
+        error("[sky_phone] Standalone mode has no vehicle table. Set Config.Garage.System = \"custom\" with a table and owner column, or keep the Garage app disabled.")
+    end
     return "player_vehicles", "citizenid", system == "auto" and Bridge.Framework.GetName() or system
 end
 

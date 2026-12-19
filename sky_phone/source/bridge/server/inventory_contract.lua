@@ -1,3 +1,5 @@
+Citizen.Await(SkyPhoneConfigurator.Ready)
+
 local required_methods = {
     "GetResourceName",
     "GetSlot",

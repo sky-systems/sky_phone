@@ -81,8 +81,8 @@ Config.CustomTones = {
 
 -- Core, framework and device
 Config.Bridge = {
-    Framework = "auto", -- auto, esx, qbox, qb
-    -- auto, ak47, codem, core, jaksam, jpr, lj, mf, one, origen, ox, ps, qb, qs, smx, tgiann, hex, esx
+    Framework = "auto", -- auto, standalone, esx, qbox, qb
+    -- auto, standalone, ak47, codem, core, jaksam, jpr, lj, mf, one, origen, ox, ps, qb, qs, smx, tgiann, hex, esx
     -- Compatibility aliases: qb-inv -> qb, qbox -> ox
     Inventory = "auto",
     Locale = "en",

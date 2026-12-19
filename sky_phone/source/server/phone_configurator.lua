@@ -471,12 +471,20 @@ local function affected_rows(result)
     return type(result) == "table" and tonumber(result.affectedRows) or 0
 end
 
+-- Framework and inventory adapters are bound once per resource start.
+local active_providers
 local function apply_runtime_configuration()
     if not configurator_enabled then
         return
     end
 
     local runtime_config = deserialize_value(stored_config)
+    active_providers = active_providers or {
+        framework = runtime_config.Bridge.Framework,
+        inventory = runtime_config.Bridge.Inventory,
+    }
+    runtime_config.Bridge.Framework = active_providers.framework
+    runtime_config.Bridge.Inventory = active_providers.inventory
     for key, value in pairs(runtime_config) do
         if key ~= "CommandPermissions" and key ~= "CustomTones" then
             if type(Config[key]) == "table" and type(value) == "table" then
@@ -493,6 +501,9 @@ local function apply_runtime_configuration()
         Config.Media = runtime_media
     end
     SkyPhoneLocales.Resolve(Config.Bridge.Locale)
+    if Bridge.Inventory and Bridge.Inventory.EnforceMetadataCompatibility then
+        Bridge.Inventory.EnforceMetadataCompatibility()
+    end
 end
 
 local function humanize(value)
@@ -1345,6 +1356,10 @@ local function client_payload()
             payload[key] = copy_value(stored_config[key])
         end
     end
+    payload.Bridge.Framework = Config.Bridge.Framework
+    payload.Bridge.Inventory = Config.Bridge.Inventory
+    payload.Phone.Unique = Config.Phone.Unique
+    payload.Sim.Enabled = Config.Sim.Enabled
     -- Public map presentation must reach clients even while their phone is closed.
     payload.CityWarn = {
         Enabled = stored_config.CityWarn.Enabled,
@@ -1832,6 +1847,20 @@ function SkyPhoneConfigurator.Save(expected_revision, changes, actor_identifier,
     end
 
     local candidate_config = deserialize_value(next_config)
+    local framework = candidate_config.Bridge.Framework
+    local inventory = candidate_config.Bridge.Inventory
+    if framework ~= "auto" and framework ~= "esx" and framework ~= "qb"
+        and framework ~= "qbox" and framework ~= "standalone" then
+        Bridge.Debug("warn", "[sky_phone] Rejected unknown framework: %s", tostring(framework))
+        return { success = false, error = "invalid_value" }
+    end
+    if inventory ~= "auto" then
+        local _, adapter = Bridge.Inventory.ResolveAdapter(inventory, framework)
+        if not adapter or (adapter.framework and adapter.framework ~= framework and framework ~= "auto") then
+            Bridge.Debug("warn", "[sky_phone] Invalid inventory '%s' for framework '%s'.", tostring(inventory), framework)
+            return { success = false, error = "invalid_value" }
+        end
+    end
     local cellular = candidate_config.CellTowers
     if type(cellular.Enabled) ~= "boolean" or #cellular.Towers > 256 then
         return { success = false, error = "invalid_value" }
