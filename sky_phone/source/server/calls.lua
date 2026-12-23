@@ -1355,6 +1355,14 @@ Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
         dial_locks[source] = nil
         return { success = false, error = "busy" }
     end
+    -- A custom app can claim a service number before Phone creates a second call or voice channel.
+    if Config.CustomApps.Enabled and Config.CustomApps.ExternalApps then
+        TriggerEvent("sky_phone:server:routeServiceCall", source, number)
+        if WasEventCanceled() then
+            dial_locks[source] = nil
+            return { success = true }
+        end
+    end
     dialing_by_sim[scope.device.sim_id] = true
     if service_line then
         if not service_line.canCall then
