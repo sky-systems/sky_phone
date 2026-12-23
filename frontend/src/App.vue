@@ -425,7 +425,11 @@ const passcodeRequired = ref(false)
 const previousHardwareAlertVolume = ref(75)
 const hardwareVolumeHudVisible = ref(false)
 const setupPreviewDismissed = ref(false)
-const setupDevelopmentSkipped = ref(false)
+const setupDevelopmentSkipped = ref(
+  import.meta.env.DEV &&
+    isBrowserPreview &&
+    developmentParameters.has('dialPreview'),
+)
 const setupAppearanceSelected = ref(false)
 const pendingUnlockRoute = ref<string | null>(null)
 const openHomeRequested = ref(false)
