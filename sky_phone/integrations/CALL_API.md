@@ -20,3 +20,9 @@ Local server event `sky_phone:server:callChanged(source, snapshot)` is emitted f
 The existing client callbacks and call UI are preserved. Their session and rate requirements stay in place; external server readiness instead resolves the equipped device. No config, locale or SQL migration is required. To receive calls to **112**, configure that number on the corresponding company service line in Phone configurator (or the existing company definitions in file mode), enable `CanCall`, and use the existing grade/routing settings. Company membership and dispatcher priority do not create a shared queue for arbitrary unrelated jobs.
 
 Before production use, test with a restarted FiveM resource and experimental OAL: two-way audio, both routing modes, competing answers, caller cancellation during acceptance, a busy/offline dispatcher, device/SIM loss, disconnect and resource restart. Lua tests prove the server logic with deterministic provider/database seams; they do not prove live audio.
+
+## Redirecting a service number to a custom app
+
+With external apps enabled, Phone emits the local server event `sky_phone:server:routeServiceCall(playerSource, number)` after validating the SIM and checking for a busy line. The number contains only digits. A service that owns the exact number can call `CancelEvent()` synchronously and open its own app for that player. Leave other numbers untouched. Only one resource should claim each number.
+
+A handled dial succeeds without a native call record. The app owns the call UI, permissions, availability, history and audio. Keep the listener local to the server and verify the invoking resource before handling it.
