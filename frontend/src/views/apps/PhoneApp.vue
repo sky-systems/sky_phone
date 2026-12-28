@@ -92,7 +92,13 @@ const mediaPicker = useMessageMediaStore()
 const messages = useMessagesStore()
 const route = useRoute()
 const router = useRouter()
-const tab = ref<PhoneTab>('recents')
+// An embedded browser preview can hand keypad input to a local service UI without placing a call.
+const dialPreview =
+  import.meta.env.DEV &&
+  window.parent !== window &&
+  new URLSearchParams(location.search).has('dialPreview') &&
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(document.referrer)
+const tab = ref<PhoneTab>(dialPreview ? 'keypad' : 'recents')
 const query = ref('')
 const recentQuery = ref('')
 const recentFilter = ref<RecentFilter>('all')
@@ -470,6 +476,13 @@ async function startCall(number: string, video = false): Promise<void> {
   error.value = ''
   clearTimeout(dialErrorTimer)
   dialError.value = ''
+  if (dialPreview) {
+    window.parent.postMessage(
+      { type: 'sky_phone:preview:dial', number },
+      new URL(document.referrer).origin,
+    )
+    return
+  }
   const response = await calls.dial(number, video)
   if (
     response.success ||

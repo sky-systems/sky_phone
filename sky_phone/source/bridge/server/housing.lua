@@ -109,7 +109,7 @@ local function reset_provider(resource_name)
     end
 end
 
-AddEventHandler("onResourceStart", reset_provider)
+AddEventHandler("onServerResourceStart", reset_provider)
 AddEventHandler("onResourceStop", reset_provider)
 
 AddEventHandler("sky_phone:configurator:serverUpdated", function()

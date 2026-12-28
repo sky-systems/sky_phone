@@ -550,7 +550,7 @@ AddEventHandler("playerSpawned", function()
     SetTimeout(2000, try_auto_rejoin)
 end)
 
-AddEventHandler("onResourceStart", function(resource_name)
+AddEventHandler("onClientResourceStart", function(resource_name)
     if resource_name == GetCurrentResourceName() then
         SetTimeout(5000, try_auto_rejoin)
     end
