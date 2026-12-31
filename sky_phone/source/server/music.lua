@@ -417,6 +417,7 @@ end
 exports("GetMusicLibrary", function(source)
     local device, reason = SkyPhoneDeviceDirectory.GetOnlineBySource(source)
     if not device then return nil, reason end
+    if Config.Battery.Enabled and not SkyPhoneBattery.CanUse(source, device.imei) then return nil, "battery_empty" end
     local library = bootstrap(device.accountId, device.imei)
     local current = SkyPhoneDeviceDirectory.GetOnlineBySource(source)
     if not current or current.imei ~= device.imei or current.accountId ~= device.accountId then

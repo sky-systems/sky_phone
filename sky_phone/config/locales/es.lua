@@ -33,6 +33,7 @@ Locales["es"] = {
         unverified = "no verificado",
     },
     DeviceErrors = {
+        battery_empty = "La batería está agotada. Carga el teléfono con una batería externa.",
         phone_slot_missing = "El teléfono utilizado no pudo ser identificado. Asegúrate de que los teléfonos no estén apilados.",
         phone_stacked = "Los teléfonos no pueden apilarse.",
         invalid_imei = "Este teléfono tiene metadatos de IMEI inválidos.",
@@ -50,6 +51,12 @@ Locales["es"] = {
         player_cuffed = "No puedes usar el teléfono con esposas.",
         phone_not_owned = "Necesitas un teléfono para usar la radio.",
         request_cancelled = "La conexión se canceló.",
+    },
+    Battery = {
+        Title = "Batería",
+        Charging = "El teléfono se está cargando.",
+        Stopped = "Se ha detenido la carga.",
+        Full = "La batería está completamente cargada.",
     },
     Payphone = {
         Interact = "Usar el teléfono público.",
@@ -87,6 +94,19 @@ Locales["es"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Batería",
+            labels = {
+                Enabled = "Activar el consumo de batería",
+                DrainMinutes = "Autonomía (minutos)",
+                ChargeMinutes = "Tiempo de carga (minutos)",
+            },
+            help = {
+                Enabled = "Al llegar al 0 %, el teléfono no se puede usar hasta que se recargue. Los jugadores pueden usar una batería externa.",
+                DrainMinutes = "Tiempo que tarda en agotarse la batería con el teléfono equipado, incluso con la pantalla apagada. Indica de 1 a 10080 minutos enteros.",
+                ChargeMinutes = "Tiempo de carga del 0 al 100 %. Indica de 1 a 10080 minutos enteros.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

@@ -33,6 +33,7 @@ Locales["ja"] = {
         unverified = "未認証",
     },
     DeviceErrors = {
+        battery_empty = "バッテリーが切れました。モバイルバッテリーでスマホを充電してください。",
         phone_slot_missing = "使用したスマホを識別できませんでした。スマホがスタックされていないか確認してください。",
         phone_stacked = "スマホはスタックできません。",
         invalid_imei = "このスマホのIMEIメタデータは無効です。",
@@ -50,6 +51,12 @@ Locales["ja"] = {
         player_cuffed = "手錠をかけられている間は、スマホを使えません。",
         phone_not_owned = "無線を使うには、スマホアイテムが必要です。",
         request_cancelled = "接続はキャンセルされました。",
+    },
+    Battery = {
+        Title = "バッテリー",
+        Charging = "スマホを充電中です。",
+        Stopped = "充電を停止しました。",
+        Full = "充電が完了しました。",
     },
     Payphone = {
         Interact = "公衆電話を使います。",
@@ -87,6 +94,19 @@ Locales["ja"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "バッテリー",
+            labels = {
+                Enabled = "バッテリー消費を有効にする",
+                DrainMinutes = "バッテリー持続時間（分）",
+                ChargeMinutes = "充電時間（分）",
+            },
+            help = {
+                Enabled = "残量が 0% になると、充電するまでスマホを使用できません。モバイルバッテリーで充電できます。",
+                DrainMinutes = "スマホを装備している間に満充電から残量がなくなるまでの時間です。画面が消えていても消費します。1～10080 の整数で分数を入力してください。",
+                ChargeMinutes = "残量 0% から満充電までの時間です。1～10080 の整数で分数を入力してください。",
+            },
+        },
         Cellular = {
             noSignal = "圏外",
             onlineRequired = "このアプリにはモバイル通信が必要です。基地局の範囲内へ移動してください。",

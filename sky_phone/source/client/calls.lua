@@ -55,6 +55,7 @@ local function join_voice(channel)
 end
 
 function SkyPhoneCalls.Dial(phone_number, company)
+    if SkyPhoneClient.IsPhoneDead() then return false, "battery_empty" end
     if (phone_number ~= nil and (type(phone_number) ~= "string" or phone_number == ""))
         or (company ~= nil and (type(company) ~= "string" or company == ""))
         or (phone_number == nil and company == nil)
@@ -157,7 +158,7 @@ AddEventHandler("sky_phone:client:restricted", function()
 end)
 
 RegisterNetEvent("sky_phone:call:incoming", function(data)
-    if not PhoneFunctions.CanOpenPhone() then return end
+    if SkyPhoneClient.IsPhoneDead() or not PhoneFunctions.CanOpenPhone() then return end
     if type(data) ~= "table" or type(data.id) ~= "string" or data.state ~= "ringing" then
         Bridge.Debug("error", "[sky_phone] Rejected invalid incoming call data.")
         return
@@ -170,13 +171,12 @@ RegisterNetEvent("sky_phone:call:incoming", function(data)
 end)
 
 RegisterNetEvent("sky_phone:call:state", function(data)
-    if type(data) == "table" and (data.state == "ringing" or data.state == "connected")
-        and Bridge.PlayerState and Bridge.PlayerState.GetBlockReason() then return end
     if type(data) ~= "table" or type(data.id) ~= "string" or type(data.state) ~= "string" then
         Bridge.Debug("error", "[sky_phone] Rejected invalid call state data.")
         return
     end
     if data.state == "ringing" or data.state == "connected" then
+        if SkyPhoneClient.IsPhoneDead() or Bridge.PlayerState.GetBlockReason() then return end
         active_call_payload = data
         active_call_updated_at = GetGameTimer()
     end

@@ -33,6 +33,7 @@ Locales["cz"] = {
         unverified = "neověřen",
     },
     DeviceErrors = {
+        battery_empty = "Baterie je vybitá. Nabij telefon pomocí powerbanky.",
         phone_slot_missing = "Použitý telefon se nepodařilo identifikovat. Ujistěte se, že telefony nejsou sloučené do jednoho stohu.",
         phone_stacked = "Telefony nesmí být uloženy v satu.",
         invalid_imei = "Tento telefon má neplatná metadata IMEI.",
@@ -50,6 +51,12 @@ Locales["cz"] = {
         player_cuffed = "Telefon nelze používat v poutech.",
         phone_not_owned = "K používání vysílačky potřebuješ telefon.",
         request_cancelled = "Připojení bylo zrušeno.",
+    },
+    Battery = {
+        Title = "Baterie",
+        Charging = "Telefon se nabíjí.",
+        Stopped = "Nabíjení se zastavilo.",
+        Full = "Baterie je plně nabitá.",
     },
     Payphone = {
         Interact = "Použijte veřejný telefon.",
@@ -87,6 +94,19 @@ Locales["cz"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Baterie",
+            labels = {
+                Enabled = "Zapnout vybíjení baterie",
+                DrainMinutes = "Výdrž baterie (minuty)",
+                ChargeMinutes = "Doba nabíjení (minuty)",
+            },
+            help = {
+                Enabled = "Při 0 % nelze telefon používat, dokud se nenabije. Hráči ho mohou nabít pomocí powerbanky.",
+                DrainMinutes = "Doba do úplného vybití telefonu ve výbavě, i když je displej vypnutý. Zadej celé minuty od 1 do 10080.",
+                ChargeMinutes = "Doba nabíjení z 0 na 100 %. Zadej celé minuty od 1 do 10080.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

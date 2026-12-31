@@ -33,6 +33,7 @@ Locales["it"] = {
         unverified = "non verificato",
     },
     DeviceErrors = {
+        battery_empty = "La batteria è scarica. Ricarica il telefono con un power bank.",
         phone_slot_missing = "Il telefono utilizzato non è stato identificato. Assicurati che i telefoni non siano impilati.",
         phone_stacked = "I telefoni non possono essere impilati.",
         invalid_imei = "Questo telefono ha metadati IMEI non validi.",
@@ -50,6 +51,12 @@ Locales["it"] = {
         player_cuffed = "Non puoi usare il telefono mentre sei ammanettato.",
         phone_not_owned = "Ti serve un telefono per usare la radio.",
         request_cancelled = "La connessione è stata annullata.",
+    },
+    Battery = {
+        Title = "Batteria",
+        Charging = "Il telefono è in carica.",
+        Stopped = "Ricarica interrotta.",
+        Full = "La batteria è completamente carica.",
     },
     Payphone = {
         Interact = "Usa il telefono pubblico.",
@@ -87,6 +94,19 @@ Locales["it"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Batteria",
+            labels = {
+                Enabled = "Attiva il consumo della batteria",
+                DrainMinutes = "Autonomia (minuti)",
+                ChargeMinutes = "Tempo di ricarica (minuti)",
+            },
+            help = {
+                Enabled = "Quando la batteria è allo 0 %, il telefono non si può usare finché non viene ricaricato. I giocatori possono usare un power bank.",
+                DrainMinutes = "Tempo necessario per scaricare la batteria con il telefono equipaggiato, anche a schermo spento. Inserisci da 1 a 10080 minuti interi.",
+                ChargeMinutes = "Tempo di ricarica dallo 0 al 100 %. Inserisci da 1 a 10080 minuti interi.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

@@ -6,11 +6,13 @@ local calls = {}
 local function player_blocked(source)
     return source and Bridge.PlayerState and Bridge.PlayerState.GetBlockReason(source)
 end
-AddEventHandler("sky_phone:player:restricted", function(source)
+local active_by_source = {}
+AddEventHandler("sky_phone:player:restricted", function(source, reason)
+    local call = calls[active_by_source[source]]
+    if reason == "battery_empty" and call and call.payphone and call.caller_source == source then return end
     -- Ring-all: release this employee without cancelling other employees' rings.
     SkyPhoneCalls.EndForSource(source)
 end)
-local active_by_source = {}
 local active_by_sim = {}
 local dial_locks = {}
 local dialing_by_sim = {}
@@ -931,7 +933,7 @@ local function company_call_target(company_id, caller_source, caller_sim_id, exc
                         tostring(candidate_source),
                         tostring(device.phone_number)
                     )
-                elseif player_blocked(candidate_source) or airplane_mode(candidate_imei) then
+                elseif player_blocked(candidate_source) or SkyPhoneBattery.IsEmpty(device) or airplane_mode(candidate_imei) then
                     dialing_by_sim[candidate_sim_id] = nil
                 elseif active_by_source[candidate_source] or dial_locks[candidate_source] or active_by_sim[candidate_sim_id]
                     or not SkyPhoneCompanies.CanAnswerCompanyCall(
@@ -1185,7 +1187,7 @@ handle_no_answer = function(call)
 end
 
 local function lock_direct_target(caller_source, target, caller_sim_id)
-    if not target or not target.imei then
+    if not target or not target.imei or SkyPhoneBattery.IsEmpty(target) then
         return nil, "unavailable"
     end
     if caller_sim_id then
@@ -1269,7 +1271,7 @@ function SkyPhoneCalls.StartCompanyCall(source, company_id, customer_number)
     dial_locks[source] = true
     dialing_by_sim[scope.device.sim_id] = true
     local targets = Bridge.Database.Query([[
-        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`
+        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`, d.`battery_level`
         FROM `sky_phone_sims` s LEFT JOIN `sky_phone_devices` d ON d.`sim_id` = s.`id`
         WHERE s.`phone_number` = ? LIMIT 1
     ]], { number })
@@ -1405,7 +1407,7 @@ Bridge.Callbacks.Register("sky_phone:calls:dial", function(source, data)
     end
 
     local targets = Bridge.Database.Query([[
-        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`
+        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`, d.`battery_level`
         FROM `sky_phone_sims` s LEFT JOIN `sky_phone_devices` d ON d.`sim_id` = s.`id`
         WHERE s.`phone_number` = ? LIMIT 1
     ]], { number })
@@ -1577,7 +1579,7 @@ Bridge.Callbacks.Register("sky_phone:payphone:dial", function(source, data)
     end
 
     local targets = Bridge.Database.Query([[
-        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`
+        SELECT s.`id`, s.`phone_number`, d.`imei`, d.`account_id`, d.`device_name`, d.`battery_level`
         FROM `sky_phone_sims` s LEFT JOIN `sky_phone_devices` d ON d.`sim_id` = s.`id`
         WHERE s.`phone_number` = ? LIMIT 1
     ]], { number })
@@ -1663,7 +1665,7 @@ function SkyPhoneCalls.AnswerForSource(source, data)
         end
         return reject("call_not_found")
     end
-    if not SkyPhone.FindDeviceSlots(source, device.imei)[1] then
+    if SkyPhoneBattery.IsEmpty(device) or not SkyPhone.FindDeviceSlots(source, device.imei)[1] then
         if target then
             remove_ringing_target(call, source, "missed")
         elseif still_ringing() then

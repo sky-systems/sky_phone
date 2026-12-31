@@ -33,6 +33,7 @@ Locales["se"] = {
         unverified = "iverifierad",
     },
     DeviceErrors = {
+        battery_empty = "Batteriet är slut. Ladda mobilen med en powerbank.",
         phone_slot_missing = "Den använda telefonen kunde inte identifieras. Se till att telefoner inte ligger staplade på varandra.",
         phone_stacked = "Telefoner kan inte staplas.",
         invalid_imei = "Denna telefon har ogiltig IMEI-metadata.",
@@ -50,6 +51,12 @@ Locales["se"] = {
         player_cuffed = "Du kan inte använda telefonen när du har handfängsel.",
         phone_not_owned = "Du behöver en telefon för att använda radion.",
         request_cancelled = "Anslutningen avbröts.",
+    },
+    Battery = {
+        Title = "Batteri",
+        Charging = "Mobilen laddas.",
+        Stopped = "Laddningen har avbrutits.",
+        Full = "Batteriet är fulladdat.",
     },
     Payphone = {
         Interact = "Används telefonkiosken.",
@@ -87,6 +94,19 @@ Locales["se"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Batteri",
+            labels = {
+                Enabled = "Aktivera batteriförbrukning",
+                DrainMinutes = "Batteritid (minuter)",
+                ChargeMinutes = "Laddningstid (minuter)",
+            },
+            help = {
+                Enabled = "Vid 0 % går det inte att använda mobilen förrän den har laddats. Spelare kan använda en powerbank.",
+                DrainMinutes = "Tiden från fullt till tomt batteri när mobilen är utrustad, även med skärmen avstängd. Ange 1–10080 hela minuter.",
+                ChargeMinutes = "Tiden från tomt till fullt batteri. Ange 1–10080 hela minuter.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

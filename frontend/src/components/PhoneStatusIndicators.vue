@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { Plane } from 'lucide-vue-next'
+import { Plane, Zap } from 'lucide-vue-next'
+import { computed, useId } from 'vue'
+import { usePhoneStore } from '@/stores/phone'
 import { cellular } from '@/utils/cellular'
 
-withDefaults(
+const phone = usePhoneStore()
+const batteryMask = useId()
+
+const props = withDefaults(
   defineProps<{
     airplaneMode?: boolean
     cellularEnabled?: boolean
+    previewImei?: string
     wifiEnabled?: boolean
   }>(),
   {
@@ -13,6 +19,11 @@ withDefaults(
     cellularEnabled: true,
     wifiEnabled: true,
   },
+)
+const showBattery = computed(
+  () =>
+    phone.battery.enabled &&
+    (!props.previewImei || props.previewImei === phone.battery.imei),
 )
 </script>
 
@@ -72,11 +83,38 @@ withDefaults(
       <path d="M8.5 13a3.8 3.8 0 0 1 5 0" />
       <circle cx="11" cy="15.3" r="1.45" />
     </svg>
-    <svg class="phone-status-indicators__battery" viewBox="0 0 29 16">
+    <svg
+      v-if="showBattery"
+      class="phone-status-indicators__battery"
+      :class="{
+        charging: phone.battery.charging,
+        low: !phone.battery.charging && phone.battery.level <= 20,
+      }"
+      viewBox="0 0 29 16"
+    >
+      <mask :id="batteryMask">
+        <rect width="26" height="16" rx="4" fill="white" />
+        <text x="13" y="12" text-anchor="middle" fill="black">
+          {{ phone.battery.level }}
+        </text>
+      </mask>
+      <g :mask="`url(#${batteryMask})`">
+        <rect width="26" height="16" opacity="0.62" />
+        <rect :width="(26 * phone.battery.level) / 100" height="16" />
+      </g>
+      <rect x="26.6" y="5" width="2.4" height="6" rx="1.2" />
+    </svg>
+    <svg v-else class="phone-status-indicators__battery" viewBox="0 0 29 16">
       <rect x="0.75" y="0.75" width="25" height="14.5" rx="4" />
       <rect x="3" y="3" width="14.5" height="10" rx="2.25" />
       <rect x="26.6" y="5" width="2.4" height="6" rx="1.2" />
     </svg>
+    <Zap
+      v-if="showBattery && phone.battery.charging"
+      class="charging battery-bolt"
+      :size="13"
+      fill="currentColor"
+    />
   </span>
 </template>
 
@@ -119,9 +157,27 @@ withDefaults(
   fill: currentColor;
 }
 
-.phone-status-indicators__battery rect:first-child {
+.phone-status-indicators__battery > rect:first-child {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
+}
+
+.phone-status-indicators__battery text {
+  font-size: 11px;
+  font-weight: 800;
+  text-shadow: none;
+}
+
+.low {
+  color: var(--sky-danger, #ff3b30);
+}
+
+.charging {
+  color: var(--sky-success, #34c759);
+}
+
+.battery-bolt {
+  margin-left: -5px;
 }
 </style>

@@ -48,6 +48,7 @@ Locales["de"] = {
         unverified = "nicht verifiziert",
     },
     DeviceErrors = {
+        battery_empty = "Der Akku ist leer. Lade dein Handy mit einer Powerbank auf.",
         phone_slot_missing = "Das verwendete Handy konnte nicht erkannt werden. Stelle sicher, dass Handys nicht gestapelt sind.",
         phone_stacked = "Handys dürfen nicht gestapelt werden.",
         invalid_imei = "Dieses Handy besitzt ungültige IMEI-Metadaten.",
@@ -65,6 +66,12 @@ Locales["de"] = {
         player_cuffed = "Du kannst dein Handy mit Handschellen nicht benutzen.",
         phone_not_owned = "Du brauchst ein Handy-Item für den Funk.",
         request_cancelled = "Die Verbindung wurde abgebrochen.",
+    },
+    Battery = {
+        Title = "Akku",
+        Charging = "Dein Handy wird geladen.",
+        Stopped = "Ladevorgang beendet.",
+        Full = "Der Akku ist voll.",
     },
     Payphone = {
         Interact = "Münztelefon verwenden.",
@@ -102,6 +109,19 @@ Locales["de"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Akku",
+            labels = {
+                Enabled = "Akkuverbrauch aktivieren",
+                DrainMinutes = "Akkulaufzeit (Minuten)",
+                ChargeMinutes = "Ladezeit (Minuten)",
+            },
+            help = {
+                Enabled = "Bei 0 % lässt sich das Handy erst wieder nutzen, wenn es geladen wird. Spieler können dafür eine Powerbank verwenden.",
+                DrainMinutes = "Zeit von voll bis leer, solange das Handy ausgerüstet ist, auch bei ausgeschaltetem Display. Gib 1 bis 10080 ganze Minuten ein.",
+                ChargeMinutes = "Zeit von leer bis voll. Gib 1 bis 10080 ganze Minuten ein.",
+            },
+        },
         Cellular = {
             noSignal = "Kein Empfang",
             actionNeedsSignal = "Kein Empfang. Geh in Reichweite eines Funkmasts.",

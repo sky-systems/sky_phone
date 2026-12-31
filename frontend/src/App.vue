@@ -71,7 +71,11 @@ import {
   type PhoneNotification,
   type PhoneNotificationInput,
 } from '@/stores/notifications'
-import { usePhoneStore, type PhoneOpenPayload } from '@/stores/phone'
+import {
+  usePhoneStore,
+  type PhoneBattery,
+  type PhoneOpenPayload,
+} from '@/stores/phone'
 import type { PhoneNotificationDevicePayload } from '@/types/device'
 import type { MailCounts } from '@/types/mail'
 import type { MarketplaceCounts } from '@/types/marketplace'
@@ -107,6 +111,7 @@ type AppMessage = {
   openHome?: boolean
   type?: string
   data?:
+    | PhoneBattery
     | CellularState
     | CalendarReminderData
     | MailEventData
@@ -434,6 +439,14 @@ const controlCenterOpened = ref(false)
 const activitySuspended = ref(false)
 const dynamicIslandExpanded = ref(false)
 const dynamicIslandActivity = ref<DynamicIslandActivity | null>(null)
+const primaryPhoneVisible = computed(
+  () =>
+    !phone.batteryEmpty &&
+    (phone.isOpen ||
+      notifications.current ||
+      calls.activeCall ||
+      dynamicIslandActivity.value),
+)
 const simPicker = ref<SimPickerPayload | null>(null)
 const setupRequired = computed(
   () =>
@@ -851,7 +864,19 @@ watch(
 function onMessage(event: MessageEvent<AppMessage>): void {
   if (!isTrustedRootMessageSource(event.source, window)) return
 
-  if (event.data?.type === 'cellular:update' && event.data.data) {
+  if (event.data?.type === 'battery:update' && event.data.data) {
+    const wasEmpty = phone.batteryEmpty
+    const previousImei = phone.battery.imei
+    phone.battery = event.data.data as PhoneBattery
+    if (
+      phone.batteryEmpty &&
+      (!wasEmpty || previousImei !== phone.battery.imei)
+    ) {
+      music.stop()
+      calls.activeCall = null
+      notifications.clearActivePreviews()
+    }
+  } else if (event.data?.type === 'cellular:update' && event.data.data) {
     Object.assign(cellular, event.data.data as CellularState)
   } else if (event.data?.type === 'radio:disconnected') {
     const payload = event.data.data as { reason?: string } | undefined
@@ -2052,9 +2077,9 @@ onBeforeUnmount(() => {
   >
     <AdminPanel @close="adminPanelOpen = false" />
   </SkyProvider>
-  <PhoneMediaCapture />
+  <PhoneMediaCapture v-if="!phone.batteryEmpty" />
   <RealtimeService />
-  <PhoneMemoRecorder />
+  <PhoneMemoRecorder v-if="!phone.batteryEmpty" />
   <RadioHud />
   <PayphoneOverlay />
   <SimPhonePicker
@@ -2065,13 +2090,7 @@ onBeforeUnmount(() => {
   />
   <Transition name="phone-lift" appear>
     <main
-      v-if="
-        phone.isOpen ||
-        notifications.current ||
-        calls.activeCall ||
-        dynamicIslandActivity ||
-        notifications.devicePreviews.length
-      "
+      v-if="primaryPhoneVisible || notifications.devicePreviews.length"
       class="phone-stage"
       :class="{
         'phone-stage--browser-preview': isBrowserPreview,
@@ -2097,12 +2116,7 @@ onBeforeUnmount(() => {
           @open="openNotificationPreview"
         />
         <div
-          v-if="
-            phone.isOpen ||
-            notifications.current ||
-            calls.activeCall ||
-            dynamicIslandActivity
-          "
+          v-if="primaryPhoneVisible"
           class="phone-resolution-wrapper phone-resolution-wrapper--primary"
         >
           <div

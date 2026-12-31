@@ -3,6 +3,60 @@
 Optional banking and invoice providers are configured in Phone. See the
 [finance setup guide](FINANCE.md) for supported providers, required updates and limits.
 
+## Phone battery
+
+The [optional battery](../PHONE_INSTALLATION_IMPORTANT.md#optional-phone-battery)
+starts at 100% per IMEI. Only the equipped phone drains, including while its
+screen is off. Switching phones, leaving the server or disabling the feature
+ends charging and preserves the level. With multiple phones, use the intended
+phone item first. Even a failed open at 0% selects it for the power bank.
+
+### Client exports
+
+Read the latest server update for the local phone. Before synchronization,
+after a device is removed or when disabled, these return 100, false and false.
+
+```lua
+local phone = exports["sky_phone"]
+local percent = phone:GetBattery()
+local connected = phone:IsCharging()
+local empty = phone:IsPhoneDead()
+```
+
+### Server exports
+
+Use the player's numeric server ID. Calls can yield while resolving a device.
+Wait for `IsApiReady()` to avoid `nil, "api_not_ready"`.
+`GetApiCapabilities().features.battery` reports API support on either side.
+
+```lua
+local phone = exports["sky_phone"]
+local percent = phone:GetBattery(source) -- integer 0–100, nil without a phone, 100 when disabled
+local connected = phone:IsCharging(source) -- boolean
+local empty = phone:IsPhoneDead(source) -- boolean, true only at 0%
+```
+
+Only server scripts can change charge. Check permission and proximity in your
+own charger before starting it. Stop charging when the player leaves its range.
+
+```lua
+local started = exports["sky_phone"]:ToggleCharging(source, true)
+-- When the charging session ends
+local stopped = exports["sky_phone"]:ToggleCharging(source, false)
+```
+
+`ToggleCharging` requires a boolean. Starting at full charge returns false.
+At 100% charging stops automatically. A device at 0% becomes usable as soon
+as it gains charge. External chargers work without a power bank.
+
+```lua
+local applied = exports["sky_phone"]:SetBattery(source, 50)
+```
+
+`SetBattery` accepts whole percentages from 0 to 100. Setting 0 closes the
+phone and setting 100 stops charging. Both write exports return true on
+success and false for invalid input, a missing phone or a disabled battery.
+
 ## Phone voice controls
 
 All controls execute in `sky_phone`. No script entry, patch or extension in `pma-voice` is required.
@@ -51,6 +105,6 @@ Status changes close the UI and release call/camera focus locally. Server checks
 
 Radio membership is cleared using PMA `setPlayerRadio(source, 0)`, SaltyChat `SetPlayerRadioChannel(source, "", true/false)` and Yaca `setPlayerRadioChannel(source, 1/2, "0")`. The client also clears provider channels, HUD, speaker state and pending joins. Forced disconnect clears the saved auto-rejoin frequencies; revival does not automatically resume a call or radio session.
 
-Inventory is checked through the existing inventory adapter for the configured phone item, with no database or device/IMEI lookup. Only radio joins and connected radio users are checked; the background interval is one second. Disabling `Radio.RequirePhoneItem` skips these inventory checks. State polling uses 250 ms locally, 500 ms for open phone sessions and the existing one-second call/live checks. Configuration changes apply immediately through Phonepanel and persist in SQL; no database migration is needed.
+Radio joins and connected radio users are checked through the inventory adapter. The background interval is one second. With the optional battery enabled, radio checks the equipped device for charge even when `Radio.RequirePhoneItem` is off. If both settings are off, radio skips inventory checks. State polling uses 250 ms locally, 500 ms for open phone sessions and the existing one-second call/live checks. Configuration changes apply immediately through Phonepanel and persist in SQL.
 
 Run `tests/player_restrictions.lua`, `tests/server_calls_ring_all.lua`, `tests/client_radio_restrictions.lua` and `tests/phone_configurator.lua` with Lua 5.4 from the repository root. The tests cover transitions, missing items, delayed joins, provider cleanup and SQL configuration roundtrips. Verify actual audio and job transitions with two players in FiveM before deployment.

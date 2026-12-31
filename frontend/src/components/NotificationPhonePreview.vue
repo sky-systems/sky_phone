@@ -73,6 +73,7 @@ const wrapperStyle = computed<CSSProperties>(() => ({
             <PhoneLockScreen
               :notifications="[]"
               :preferences="preferences"
+              :preview-imei="device.imei"
               preview
             />
             <PhoneNotifications

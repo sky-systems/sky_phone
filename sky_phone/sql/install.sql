@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS `sky_phone_devices` (
     `account_id` BIGINT UNSIGNED NULL,
     `sim_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
     `device_name` VARCHAR(64) NOT NULL DEFAULT 'iFruit Phone',
+    `battery_level` DECIMAL(9,6) NOT NULL DEFAULT 100,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`imei`),

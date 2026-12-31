@@ -8,6 +8,7 @@ local device_payload = nil
 local device_network_revision = 0
 local pending_device_token = nil
 local equipped_phone_number = nil
+local battery = { enabled = false, level = 100, charging = false }
 local nui_generation = 0
 local live_activity_active = false
 local open_home_requested = false
@@ -75,6 +76,37 @@ SkyPhoneClient.GetEquippedPhoneNumber = get_authoritative_phone_number
 Bridge.Debug("debug", "[sky_phone] Client script initialized.", { always = true })
 
 local locale, locale_name = SkyPhoneLocales.Resolve(Config.Bridge.Locale)
+
+function SkyPhoneClient.GetBattery()
+    return battery.level
+end
+
+function SkyPhoneClient.IsCharging()
+    return battery.charging
+end
+
+function SkyPhoneClient.IsPhoneDead()
+    return battery.enabled and battery.level == 0
+end
+
+RegisterNetEvent("sky_phone:client:battery", function(data)
+    if source ~= 65535 then
+        Bridge.Debug("warn", "[sky_phone] Rejected a client-triggered battery update.")
+        return
+    end
+    local was_dead = SkyPhoneClient.IsPhoneDead()
+    battery = { enabled = data.enabled, imei = data.imei, level = data.level, charging = data.charging }
+    SendNUIMessage({ type = "battery:update", data = battery })
+    if not was_dead and SkyPhoneClient.IsPhoneDead() then
+        live_activity_active = false
+        open_home_requested = false
+        TriggerEvent("sky_phone:client:restricted", "battery_empty")
+    end
+    if data.message then
+        local severity = data.message == "Stopped" and "info" or "success"
+        Bridge.Notifications.Show(locale.Battery.Title, locale.Battery[data.message], severity)
+    end
+end)
 
 local function apply_disabled_apps(payload)
     if type(payload) ~= "table" then
@@ -241,7 +273,9 @@ local function close_phone(close_device_session)
     SkyPhoneFocus.SetPhone(false)
     if was_requested or was_open then
         SendNUIMessage({ type = "app:close" })
-        if close_device_session ~= false then
+        -- Depletion already invalidated the server session. A late close could
+        -- otherwise tear down a different phone selected in the meantime.
+        if close_device_session ~= false and not SkyPhoneClient.IsPhoneDead() then
             Bridge.Callbacks.Trigger("sky_phone:device:close", {})
         end
     end
@@ -441,6 +475,9 @@ RegisterNUICallback("ui:ready", function(data, cb)
     Bridge.Debug("debug", "[sky_phone] NUI reported ready.", { always = true })
     send_phone_tone_catalog()
     SkyPhoneApps.SendCatalog()
+    if battery.enabled then
+        SendNUIMessage({ type = "battery:update", data = battery })
+    end
     if device_open_authorized and device_payload then
         if PhoneFunctions.CanOpenPhone() then
             send_open_message()
@@ -571,7 +608,7 @@ RegisterNetEvent("sky_phone:device:opening", function(revision, token)
 end)
 
 local function receive_device_snapshot(data, opening)
-    if Bridge.PlayerState.GetBlockReason() then
+    if SkyPhoneClient.IsPhoneDead() or Bridge.PlayerState.GetBlockReason() then
         close_phone()
         return
     end

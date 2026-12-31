@@ -65,6 +65,7 @@ local CLIENT_CONFIG_KEYS = {
     Animations = true,
     Apps = true,
     Banking = true,
+    Battery = true,
     Billing = true,
     Bridge = true,
     Calendar = true,
@@ -1423,6 +1424,16 @@ local function read_stored_row()
     return row
 end
 
+local function integer_between(value, minimum, maximum)
+    return type(value) == "number" and value % 1 == 0 and value >= minimum and value <= maximum
+end
+
+local function valid_battery(settings)
+    return type(settings) == "table" and type(settings.Enabled) == "boolean"
+        and integer_between(settings.DrainMinutes, 1, 10080)
+        and integer_between(settings.ChargeMinutes, 1, 10080)
+end
+
 local function apply_stored_row(row)
     stored_config = merge_values(
         default_config,
@@ -1789,6 +1800,10 @@ Bridge.Database.Query(([[
 
 apply_stored_row(read_stored_row())
 apply_runtime_configuration()
+if not valid_battery(Config.Battery) then
+    Bridge.Debug("warn", "[sky_phone] Invalid Config.Battery. Expected a boolean Enabled and whole minutes from 1 to 10080. Using disabled defaults.")
+    Config.Battery = copy_value(default_config.Battery)
+end
 published_client_config = client_payload()
 published_client_revision = revision
 Bridge.Database.AfterMigration("sky_phone", migrate_blank_company_definitions)
@@ -1928,11 +1943,11 @@ function SkyPhoneConfigurator.Save(expected_revision, changes, actor_identifier,
     if not Bridge.VehicleKeys.IsSupported(candidate_config.Garage.VehicleKeySystem) then
         return { success = false, error = "invalid_value" }
     end
+    if not valid_battery(candidate_config.Battery) then
+        return { success = false, error = "invalid_value" }
+    end
     local citywarn = candidate_config.CityWarn
     local blip = citywarn and citywarn.Blip
-    local function integer_between(value, minimum, maximum)
-        return type(value) == "number" and value % 1 == 0 and value >= minimum and value <= maximum
-    end
     local knoway = candidate_config.Knoway
     local knoway_currency_length = type(knoway) == "table" and type(knoway.Currency) == "string"
         and utf8.len(knoway.Currency)

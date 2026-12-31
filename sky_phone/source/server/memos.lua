@@ -64,6 +64,7 @@ local function device_owner(source, imei)
     if not device then
         return nil, { success = false, error = "device_not_found" }
     end
+    if SkyPhoneBattery.IsEmpty(device) then return nil, { success = false, error = "battery_empty" } end
     return {
         account_id = device.account_id and tonumber(device.account_id) or nil,
         imei = imei,

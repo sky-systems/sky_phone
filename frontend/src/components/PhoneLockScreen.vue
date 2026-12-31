@@ -27,6 +27,7 @@ const props = defineProps<{
   notifications: PhoneNotification[]
   preferences?: PhonePreferencesV1
   preview?: boolean
+  previewImei?: string
 }>()
 const emit = defineEmits<{
   camera: []
@@ -315,7 +316,10 @@ onBeforeUnmount(() => {
 
     <header class="lock-screen__status">
       <time class="lock-screen__status-time">{{ time }}</time>
-      <PhoneStatusIndicators class="lock-screen__indicators" />
+      <PhoneStatusIndicators
+        class="lock-screen__indicators"
+        :preview-imei="previewImei"
+      />
     </header>
 
     <component

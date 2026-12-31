@@ -63,6 +63,14 @@ Config.Phone = {
     DeviceName = "iFruit Phone",
 }
 
+-- A flat battery blocks phone use until the phone has charge again.
+-- Use the powerbank item to charge. Durations are whole real minutes (1-10080).
+Config.Battery = {
+    Enabled = false,
+    DrainMinutes = 540, -- full to empty while equipped, including with the screen off
+    ChargeMinutes = 30, -- empty to full
+}
+
 -- Server-wide availability for bundled apps. Set an entry to false to hide it
 -- from every phone, the App Store and per-device app management.
 Config.Apps = {

@@ -342,6 +342,14 @@ local function find_device_slots(source, imei)
     return matches
 end
 
+local function earlier_slot(left, right)
+    local left_slot, right_slot = tonumber(left.slot), tonumber(right.slot)
+    if left_slot and right_slot and left_slot ~= right_slot then
+        return left_slot < right_slot
+    end
+    return tostring(left.slot) < tostring(right.slot)
+end
+
 local function resolve_used_slot(source, used_item)
     Bridge.Debug(
         "debug",
@@ -405,26 +413,14 @@ local function resolve_used_slot(source, used_item)
     end
 
     local preferred_imei = preferred_device_imeis[source]
-    if preferred_imei then
-        for _, candidate in ipairs(slots) do
-            if candidate.metadata and candidate.metadata.imei == preferred_imei then
-                return candidate
-            end
+    local first
+    for _, candidate in ipairs(slots) do
+        if preferred_imei and candidate.metadata and candidate.metadata.imei == preferred_imei then
+            return candidate
         end
+        if not first or earlier_slot(candidate, first) then first = candidate end
     end
-
-    table.sort(slots, function(left, right)
-        local left_slot = tonumber(left.slot)
-        local right_slot = tonumber(right.slot)
-        if left_slot and right_slot and left_slot ~= right_slot then
-            return left_slot < right_slot
-        end
-        return tostring(left.slot) < tostring(right.slot)
-    end)
-
-    if slots[1] then
-        return slots[1]
-    end
+    if first then return first end
 
     Bridge.Debug(
         "warn",
@@ -536,7 +532,7 @@ end
 
 local function load_device(imei)
     local rows = Bridge.Database.Query([[
-        SELECT d.`imei`, d.`device_name`, d.`account_id`, d.`sim_id`, d.`created_at`, d.`updated_at`,
+        SELECT d.`imei`, d.`device_name`, d.`battery_level`, d.`account_id`, d.`sim_id`, d.`created_at`, d.`updated_at`,
             a.`email`, s.`phone_number`, s.`sim_type`, s.`registered_at`, s.`is_virtual` AS `sim_is_virtual`
         FROM `sky_phone_devices` d
         LEFT JOIN `sky_phone_accounts` a ON a.`id` = d.`account_id`
@@ -662,13 +658,13 @@ local function online_source_for_identifier(identifier)
     return nil
 end
 
-local function resolve_equipped_phone_number(source)
+function SkyPhone.GetEquippedImei(source, slots)
     local identifier = character_identifier(source)
     if not identifier then
         return nil
     end
 
-    local slots = Bridge.Inventory.GetSlotsWithItem(source, Config.Phone.Item)
+    slots = slots or Bridge.Inventory.GetSlotsWithItem(source, Config.Phone.Item)
     if not slots[1] then
         remove_equipped_phone_number(source)
         return nil
@@ -676,15 +672,7 @@ local function resolve_equipped_phone_number(source)
 
     local imei
     if Config.Phone.Unique ~= false then
-        table.sort(slots, function(left, right)
-            local left_slot = tonumber(left.slot)
-            local right_slot = tonumber(right.slot)
-            if left_slot and right_slot and left_slot ~= right_slot then
-                return left_slot < right_slot
-            end
-            return tostring(left.slot) < tostring(right.slot)
-        end)
-
+        local first
         local preferred_imei = preferred_device_imeis[source]
         for _, slot in ipairs(slots) do
             local amount = tonumber(slot.amount or slot.count) or 0
@@ -694,7 +682,9 @@ local function resolve_equipped_phone_number(source)
                     imei = slot_imei
                     break
                 end
-                imei = imei or slot_imei
+                if not first or earlier_slot(slot, first) then
+                    first, imei = slot, slot_imei
+                end
             end
         end
     else
@@ -706,6 +696,12 @@ local function resolve_equipped_phone_number(source)
         return nil
     end
 
+    return imei, identifier
+end
+
+local function resolve_equipped_phone_number(source)
+    local imei, identifier = SkyPhone.GetEquippedImei(source)
+    if not imei then return nil end
     local device = load_device(imei)
     local phone_number = device and device.phone_number or nil
     cache_equipped_phone_number(source, identifier, phone_number)
@@ -757,7 +753,6 @@ function SkyPhone.RequireDeviceSession(source)
     if not session then
         return nil, { success = false, error = "device_not_open" }
     end
-
     local matches = find_device_slots(source, session.imei)
     if not matches[1] then
         SkyPhoneCompanies.ClearCallAvailability(source)
@@ -765,6 +760,9 @@ function SkyPhone.RequireDeviceSession(source)
         remove_equipped_phone_number(source)
         TriggerClientEvent("sky_phone:device:invalidated", source)
         return nil, { success = false, error = "device_not_owned" }
+    end
+    if Config.Battery.Enabled and not SkyPhoneBattery.CanUse(source, session.imei) then
+        return nil, { success = false, error = "battery_empty" }
     end
     session.slot = matches[1].slot
     return session
@@ -836,7 +834,7 @@ function SkyPhone.NotifyAccountDevices(account_id, event_name, data, required_ap
     local placeholders = {}
     for index = 1, #account_ids do placeholders[index] = "?" end
     local rows = Bridge.Database.Query(([[
-        SELECT d.`imei`, d.`device_name`, account.`email` AS `account_email`,
+        SELECT d.`imei`, d.`device_name`, d.`battery_level`, account.`email` AS `account_email`,
             settings.`payload` AS `settings`, app_auth.`payload` AS `app_auth`
         FROM `sky_phone_devices` d
         JOIN `sky_phone_accounts` account ON account.`id` = d.`account_id`
@@ -873,7 +871,7 @@ function SkyPhone.NotifyAccountDevices(account_id, event_name, data, required_ap
     end
 
     local function notify_device(source, device)
-        if not has_required_app_session(device) then
+        if SkyPhoneBattery.IsEmpty(device) or not has_required_app_session(device) then
             return
         end
         local payload = {}
@@ -966,6 +964,13 @@ local function perform_phone_open(source, used_item)
         )
         TriggerClientEvent("sky_phone:device:error", source, error_code)
         return false, error_code
+    end
+    if Config.Battery.Enabled then
+        preferred_device_imeis[source] = imei
+        if not SkyPhoneBattery.CanUse(source, imei, true) then
+            TriggerClientEvent("sky_phone:device:error", source, "battery_empty")
+            return false, "battery_empty"
+        end
     end
     local prepared, prepare_error = SkyPhoneSim.PrepareDevice(source, slot, imei)
     if not prepared then
@@ -1067,6 +1072,7 @@ local function open_phone(source, used_item)
     return success, error_code
 end
 
+SkyPhoneBattery.Start()
 phone_open_handler = open_phone
 flush_pending_phone_opens()
 
@@ -1077,6 +1083,7 @@ function SkyPhone.OpenDeviceForCall(source, imei)
         Bridge.Debug("warn", "[sky_phone] Could not open ringing device %s for source %s.", tostring(imei), tostring(source))
         return false
     end
+    if Config.Battery.Enabled and not SkyPhoneBattery.CanUse(source, imei, true) then return false end
     local security = SkyPhoneSecurity.Load(imei)
     local existing_session = sessions[source]
     if existing_session and existing_session.imei ~= imei then

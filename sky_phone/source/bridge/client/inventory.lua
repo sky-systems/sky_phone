@@ -33,9 +33,9 @@ local function eject_sim_from_slot(slot, inventory_id)
     return response
 end
 
-local function run_ox_item_use(data, item_label)
+local function run_ox_item_use(data)
     if type(data) ~= "table" then
-        Bridge.Debug("warn", "[sky_phone] %s item export received invalid item data.", item_label)
+        Bridge.Debug("warn", "[sky_phone] Inventory export received invalid item data.")
         return false
     end
 
@@ -50,7 +50,7 @@ local function run_ox_item_use(data, item_label)
         Bridge.Debug(
             "error",
             "[sky_phone] %s item export could not complete ox_inventory useItem: %s.",
-            item_label,
+            tostring(data.name),
             tostring(result)
         )
         return false
@@ -59,18 +59,11 @@ local function run_ox_item_use(data, item_label)
     return verified_item ~= nil or result == true
 end
 
-local function use_phone_item(data)
-    return run_ox_item_use(data, "Phone")
-end
-
-local function use_sim_item(data)
-    return run_ox_item_use(data, "SIM")
-end
-
 exports("GetInventoryLabels", inventory_labels)
 exports("EjectSimFromSlot", eject_sim_from_slot)
-exports("UsePhoneItem", use_phone_item)
-exports("UseSimItem", use_sim_item)
+exports("UsePhoneItem", run_ox_item_use)
+exports("UseSimItem", run_ox_item_use)
+exports("UsePowerbankItem", run_ox_item_use)
 AddEventHandler("sky_phone:sim:eject-item", eject_sim_from_slot)
 
 local function register_metadata()

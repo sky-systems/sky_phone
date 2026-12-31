@@ -33,6 +33,7 @@ Locales["fr"] = {
         unverified = "non vérifié",
     },
     DeviceErrors = {
+        battery_empty = "La batterie est vide. Recharge ton téléphone avec une batterie externe.",
         phone_slot_missing = "Le téléphone utilisé n'a pas pu être identifié. Assurez-vous que les téléphones ne sont pas empilés.",
         phone_stacked = "Les téléphones ne peuvent pas être empilés.",
         invalid_imei = "Ce téléphone possède des métadonnées IMEI invalides.",
@@ -50,6 +51,12 @@ Locales["fr"] = {
         player_cuffed = "Vous ne pouvez pas utiliser le téléphone en étant menotté.",
         phone_not_owned = "Vous avez besoin d'un téléphone pour utiliser la radio.",
         request_cancelled = "La connexion a été annulée.",
+    },
+    Battery = {
+        Title = "Batterie",
+        Charging = "Ton téléphone se recharge.",
+        Stopped = "La recharge s’est arrêtée.",
+        Full = "La batterie est pleine.",
     },
     Payphone = {
         Interact = "Utiliser la cabine téléphonique.",
@@ -87,6 +94,19 @@ Locales["fr"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Batterie",
+            labels = {
+                Enabled = "Activer la décharge de la batterie",
+                DrainMinutes = "Autonomie (minutes)",
+                ChargeMinutes = "Temps de charge (minutes)",
+            },
+            help = {
+                Enabled = "À 0 %, le téléphone reste inutilisable jusqu’à sa recharge. Les joueurs peuvent utiliser une batterie externe.",
+                DrainMinutes = "Temps de décharge complète du téléphone équipé, même lorsque l’écran est éteint. Saisis un nombre entier de minutes de 1 à 10080.",
+                ChargeMinutes = "Temps de charge de 0 à 100 %. Saisis un nombre entier de minutes de 1 à 10080.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

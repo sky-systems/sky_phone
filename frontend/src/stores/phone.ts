@@ -44,6 +44,13 @@ export type PasscodeResponseData = {
   security?: DeviceSecurity
 }
 
+export type PhoneBattery = {
+  enabled: boolean
+  imei?: string
+  level: number
+  charging: boolean
+}
+
 export type PhoneOpenPayload = {
   cellular?: CellularState
   account?: DeviceBootstrap['account']
@@ -1855,6 +1862,21 @@ const adminPanelFallbackLocales = {
 }
 
 const defaultLocales: LocaleTree = {
+  Battery: {
+    group: 'Battery',
+    labels: {
+      Enabled: 'Enable battery drain',
+      DrainMinutes: 'Battery life (minutes)',
+      ChargeMinutes: 'Charging time (minutes)',
+    },
+    help: {
+      Enabled:
+        'At 0% the phone is unavailable until recharged. Players can use a power bank to charge it.',
+      DrainMinutes:
+        'Time from full to empty while equipped, even with the screen off. Enter 1–10080 whole minutes.',
+      ChargeMinutes: 'Time from empty to full. Enter 1–10080 whole minutes.',
+    },
+  },
   Cellular: {
     noSignal: 'No signal',
     actionNeedsSignal: 'No signal. Move within range of a cell tower.',
@@ -7000,6 +7022,7 @@ function getByPath(source: LocaleTree, path: string): unknown {
 
 export const usePhoneStore = defineStore('phone', {
   state: () => ({
+    battery: { enabled: false, level: 100, charging: false } as PhoneBattery,
     cameraLandscape: false,
     appStatusBarLight: null as boolean | null,
     customAppStatusBar: null as { appId: string; light: boolean | null } | null,
@@ -7031,6 +7054,9 @@ export const usePhoneStore = defineStore('phone', {
     systemDarkMode: window.matchMedia('(prefers-color-scheme: dark)').matches,
   }),
   getters: {
+    batteryEmpty(state): boolean {
+      return state.battery.enabled && state.battery.level === 0
+    },
     isDarkMode(state): boolean {
       if (state.preferences.settings.appearanceMode === 'dark') return true
       if (state.preferences.settings.appearanceMode === 'light') return false
