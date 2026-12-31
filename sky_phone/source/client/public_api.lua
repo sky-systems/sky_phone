@@ -19,6 +19,7 @@ local CLIENT_CAPABILITIES = {
     apiVersion = SkyPhonePublicApi.Version,
     customAppProtocolVersion = SkyPhoneApps.ProtocolVersion,
     features = {
+        battery = true,
         calls = {
             audio = true,
             company = true,
@@ -72,6 +73,7 @@ local function get_calling_resource(error_code)
 end
 
 local function claim_camera()
+    if SkyPhoneClient.IsPhoneDead() then return nil, "battery_empty" end
     local owner_resource, owner_error = get_calling_resource()
     if not owner_resource then
         return nil, owner_error
@@ -231,6 +233,9 @@ exports("IsApiReady", is_api_ready)
 exports("TogglePhone", SkyPhoneClient.Toggle)
 exports("GetPhoneState", SkyPhoneClient.GetState)
 exports("GetEquippedPhoneNumber", SkyPhoneClient.GetEquippedPhoneNumber)
+exports("GetBattery", SkyPhoneClient.GetBattery)
+exports("IsCharging", SkyPhoneClient.IsCharging)
+exports("IsPhoneDead", SkyPhoneClient.IsPhoneDead)
 
 exports("OpenApp", SkyPhoneNavigation.Open)
 exports("CloseApp", SkyPhoneNavigation.Close)
@@ -278,6 +283,12 @@ exports(
 )
 exports("UpdateCustomApp", custom_app_api.UpdateCustomApp)
 exports("UpdateCustomAppFromAdapter", custom_app_api.UpdateCustomAppFromAdapter)
+
+AddEventHandler("sky_phone:client:restricted", function(reason)
+    if reason == "battery_empty" and camera_owner_resource then
+        release_camera_state()
+    end
+end)
 
 AddEventHandler("onClientResourceStop", function(resource_name)
     if resource_name == camera_owner_resource then

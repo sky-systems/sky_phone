@@ -134,7 +134,9 @@ server_scripts {
     'source/server/phone_security.lua',
     'source/server/phone_accounts.lua',
     'source/server/phone_persistence.lua',
+    'source/server/battery.lua',
     'source/server/phone.lua',
+    'source/server/powerbank.lua',
     'source/server/world_display.lua',
     'source/server/device_directory.lua',
     'source/server/db_migrate.lua',
@@ -196,6 +198,7 @@ server_scripts {
 }
 
 files {
+    'config/images/powerbank.png',
     'config/images/sky_phone_sim_*.png',
     'config/locales/*.lua',
     'source/html/index.html',

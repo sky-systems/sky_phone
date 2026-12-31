@@ -12,10 +12,10 @@ local function access_error(source)
     end
     local blocked = Bridge.PlayerState and Bridge.PlayerState.GetBlockReason(source)
     if blocked then return blocked end
-    if Config.Radio.RequirePhoneItem ~= false then
-        -- Existing adapter targets one item; no database request, session or IMEI
-        -- lookup, and no inventory scan for players who are not using the radio.
+    if Config.Radio.RequirePhoneItem ~= false or Config.Battery.Enabled then
         local slots = Bridge.Inventory.GetSlotsWithItem(source, Config.Phone.Item)
+        if Config.Battery.Enabled and SkyPhoneBattery.IsPhoneDead(source, slots) then return "battery_empty" end
+        if Config.Radio.RequirePhoneItem == false then return end
         for _, slot in pairs(slots) do
             if (tonumber(slot.count or slot.amount) or 0) > 0 then return nil end
         end

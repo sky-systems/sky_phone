@@ -189,7 +189,7 @@ Bridge.Database.AfterMigration("sky_phone", function()
 
     local function load_device_context(imei)
         local rows = Bridge.Database.Query([[
-            SELECT d.`imei`, d.`device_name`, settings.`payload` AS `settings`
+            SELECT d.`imei`, d.`device_name`, d.`battery_level`, settings.`payload` AS `settings`
             FROM `sky_phone_devices` d
             LEFT JOIN `sky_phone_device_data` settings
                 ON settings.`device_imei` = d.`imei`
@@ -206,6 +206,7 @@ Bridge.Database.AfterMigration("sky_phone", function()
             )
             return nil
         end
+        if SkyPhoneBattery.IsEmpty(row) then return nil end
         return {
             imei = row.imei,
             name = row.device_name,

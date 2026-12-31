@@ -83,6 +83,45 @@ Save with the checkmark and restart for changed defaults. Existing player bindin
 still take priority and can be changed under FiveM Settings → Key Bindings → FiveM.
 See the [full configuration and access guide](https://www.sky-systems.net/docs/scripts/free-phone/configuration).
 
+### Optional phone battery
+
+The battery is off by default. At 0% the phone stays unavailable until it gains charge.
+Before enabling it, give players a way to charge. The virtual standalone inventory
+has no power bank, so it requires a custom charger using the [battery exports](integrations/README.md#phone-battery).
+The automatic migration adds `sky_phone_devices.battery_level` with 100% for existing phones.
+
+For **ox_inventory**, add this entry to `ox_inventory/data/items.lua`. Keep `consume = 0`
+so players can reuse the power bank. The image loads directly from Sky Phone.
+
+```lua
+["powerbank"] = {
+    label = "Power bank",
+    weight = 200,
+    stack = true,
+    close = true,
+    consume = 0,
+    client = {
+        export = "sky_phone.UsePowerbankItem",
+        image = "https://cfx-nui-sky_phone/config/images/powerbank.png",
+    },
+},
+```
+
+For **other inventories**, define `powerbank` as a reusable item in the provider's
+own format. Copy `config/images/powerbank.png` into the inventory's image directory.
+Sky Phone registers the use handler. This example fits a QBCore item table.
+
+```lua
+powerbank = {
+    name = "powerbank", label = "Power bank", weight = 200, type = "item",
+    image = "powerbank.png", unique = false, useable = true, shouldClose = true,
+},
+```
+
+1. Make `powerbank` available through your shop or item distribution system and restart the server after changing item definitions.
+2. Open **/phonepanel → Phone configurator → Battery**, enable the battery and save. In file mode, set `Config.Battery.Enabled = true` in Part 2 and restart Sky Phone. The defaults are 540 real minutes of use (`DrainMinutes`) and 30 minutes for a full charge (`ChargeMinutes`). An equipped phone drains even with its screen off.
+3. Equip a partly discharged phone and use the power bank. Check that the charge increases and the item remains in the inventory. Use it again to stop charging. Charging also stops at 100% or when you lose the power bank.
+
 ### Physical tower items
 
 Physical tower props are disabled by default. If you enable them under

@@ -3,6 +3,7 @@ local api_ready = false
 local SERVER_CAPABILITIES = {
     apiVersion = SkyPhonePublicApi.Version,
     features = {
+        battery = true,
         financeProviders = true,
         calls = {
             audio = true,
@@ -85,6 +86,11 @@ exports("GetApiCapabilities", get_api_capabilities)
 exports("IsApiReady", is_api_ready)
 
 exports("GetEquippedPhoneNumber", bind("SkyPhone", "GetEquippedPhoneNumber"))
+exports("ToggleCharging", bind("SkyPhoneBattery", "ToggleCharging"))
+exports("IsCharging", bind("SkyPhoneBattery", "IsCharging"))
+exports("GetBattery", bind("SkyPhoneBattery", "GetBattery"))
+exports("SetBattery", bind("SkyPhoneBattery", "SetBattery"))
+exports("IsPhoneDead", bind("SkyPhoneBattery", "IsPhoneDead"))
 exports("GetSourceFromPhoneNumber", bind("SkyPhone", "GetSourceFromNumber"))
 exports("ChangePhoneNumber", bind("SkyPhoneSim", "ChangeNumberForSource"))
 exports("ValidatePhoneNumberChange", function(source, number)

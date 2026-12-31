@@ -302,8 +302,8 @@ local function validate_voice(data)
 end
 
 local function notify_sim(sim_id, event_name, data)
-    local devices = Bridge.Database.Query([[
-        SELECT d.`imei`, d.`device_name`, settings.`payload` AS `settings`,
+    local device = Bridge.Database.Single([[
+        SELECT d.`imei`, d.`device_name`, d.`battery_level`, settings.`payload` AS `settings`,
             (SELECT contact.`name` FROM `sky_phone_contacts` contact
                 WHERE contact.`phone_number` = ?
                     AND (contact.`account_id` = d.`account_id`
@@ -315,23 +315,22 @@ local function notify_sim(sim_id, event_name, data)
             ON settings.`device_imei` = d.`imei` AND settings.`namespace` = 'settings'
         WHERE d.`sim_id` = ?
     ]], { data.phoneNumber, sim_id })
-    for _, device in ipairs(devices) do
-        for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
-            local source = tonumber(player_source) or player_source
-            if SkyPhoneCellular.HasSignal(source) and SkyPhone.FindDeviceSlots(source, device.imei)[1] then
-                local payload = {}
-                for key, value in pairs(data) do
-                    payload[key] = value
-                end
-                payload.sender = device.sender_name or data.sender
-                payload.signalVerified = true
-                payload.device = {
-                    imei = device.imei,
-                    name = device.device_name,
-                    settings = device.settings,
-                }
-                TriggerClientEvent(event_name, source, payload)
+    if not device or SkyPhoneBattery.IsEmpty(device) then return end
+    for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
+        local source = tonumber(player_source) or player_source
+        if SkyPhoneCellular.HasSignal(source) and SkyPhone.FindDeviceSlots(source, device.imei)[1] then
+            local payload = {}
+            for key, value in pairs(data) do
+                payload[key] = value
             end
+            payload.sender = device.sender_name or data.sender
+            payload.signalVerified = true
+            payload.device = {
+                imei = device.imei,
+                name = device.device_name,
+                settings = device.settings,
+            }
+            TriggerClientEvent(event_name, source, payload)
         end
     end
 end

@@ -33,6 +33,7 @@ Locales["ar"] = {
         unverified = "غير موثق",
     },
     DeviceErrors = {
+        battery_empty = "البطارية فارغة. اشحن هاتفك باستخدام شاحن متنقل.",
         phone_slot_missing = "تعذر تحديد الهاتف المستخدم. تأكد من عدم تكدس الهواتف فوق بعضها.",
         phone_stacked = "لا يمكن تكديس الهواتف.",
         invalid_imei = "هذا الهاتف يحتوي على بيانات IMEI غير صالحة.",
@@ -50,6 +51,12 @@ Locales["ar"] = {
         player_cuffed = "لا يمكنك استخدام الهاتف أثناء تقييد يديك.",
         phone_not_owned = "تحتاج إلى هاتف لاستخدام اللاسلكي.",
         request_cancelled = "تم إلغاء الاتصال.",
+    },
+    Battery = {
+        Title = "البطارية",
+        Charging = "جارٍ شحن هاتفك.",
+        Stopped = "توقف الشحن.",
+        Full = "البطارية مشحونة بالكامل.",
     },
     Payphone = {
         Interact = "استخدم الهاتف العمومي.",
@@ -87,6 +94,19 @@ Locales["ar"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "البطارية",
+            labels = {
+                Enabled = "تفعيل استهلاك البطارية",
+                DrainMinutes = "عمر البطارية (بالدقائق)",
+                ChargeMinutes = "مدة الشحن (بالدقائق)",
+            },
+            help = {
+                Enabled = "عندما تصل البطارية إلى 0٪ لا يمكن استخدام الهاتف حتى يُشحن. يمكن للاعبين استخدام شاحن متنقل.",
+                DrainMinutes = "الوقت اللازم لنفاد البطارية بالكامل أثناء تجهيز الهاتف حتى مع إطفاء الشاشة. أدخل عدد الدقائق الصحيح من 1 إلى 10080.",
+                ChargeMinutes = "الوقت اللازم لشحن البطارية الفارغة بالكامل. أدخل عدد الدقائق الصحيح من 1 إلى 10080.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

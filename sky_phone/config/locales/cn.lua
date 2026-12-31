@@ -33,6 +33,7 @@ Locales["cn"] = {
         unverified = "未验证",
     },
     DeviceErrors = {
+        battery_empty = "电量耗尽，请使用充电宝为手机充电。",
         phone_slot_missing = "无法识别所使用的手机。请确保手机未堆叠。",
         phone_stacked = "手机不能堆叠。",
         invalid_imei = "此手机的 IMEI 元数据无效。",
@@ -50,6 +51,12 @@ Locales["cn"] = {
         player_cuffed = "被戴上手铐时无法使用手机。",
         phone_not_owned = "使用对讲机需要持有手机物品。",
         request_cancelled = "连接已取消。",
+    },
+    Battery = {
+        Title = "电池",
+        Charging = "手机正在充电。",
+        Stopped = "已停止充电。",
+        Full = "电池已充满。",
     },
     Payphone = {
         Interact = "使用公用电话。",
@@ -87,6 +94,19 @@ Locales["cn"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "电池",
+            labels = {
+                Enabled = "启用电量消耗",
+                DrainMinutes = "续航时间（分钟）",
+                ChargeMinutes = "充电时间（分钟）",
+            },
+            help = {
+                Enabled = "电量为 0% 时，必须先充电才能使用手机。玩家可以使用充电宝充电。",
+                DrainMinutes = "手机处于装备状态时从满电到耗尽的时间，熄屏时也会耗电。请输入 1 至 10080 之间的整数分钟数。",
+                ChargeMinutes = "从电量耗尽到充满的时间。请输入 1 至 10080 之间的整数分钟数。",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

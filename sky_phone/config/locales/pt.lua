@@ -33,6 +33,7 @@ Locales["pt"] = {
         unverified = "não verificado",
     },
     DeviceErrors = {
+        battery_empty = "A bateria acabou. Carregue o celular com um carregador portátil.",
         phone_slot_missing = "O celular utilizado não pôde ser identificado. Certifique-se de que os celulares não estejam empilhados.",
         phone_stacked = "Os celulares não podem ser empilhados.",
         invalid_imei = "Este celular possui metadados de IMEI inválidos.",
@@ -50,6 +51,12 @@ Locales["pt"] = {
         player_cuffed = "Você não pode usar o celular enquanto estiver algemado.",
         phone_not_owned = "Você precisa de um celular para usar o rádio.",
         request_cancelled = "A conexão foi cancelada.",
+    },
+    Battery = {
+        Title = "Bateria",
+        Charging = "O celular está carregando.",
+        Stopped = "Carregamento interrompido.",
+        Full = "A bateria está totalmente carregada.",
     },
     Payphone = {
         Interact = "Use o orelhão.",
@@ -87,6 +94,19 @@ Locales["pt"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Bateria",
+            labels = {
+                Enabled = "Ativar o consumo de bateria",
+                DrainMinutes = "Autonomia (minutos)",
+                ChargeMinutes = "Tempo de recarga (minutos)",
+            },
+            help = {
+                Enabled = "Quando a bateria chegar a 0%, será preciso recarregar o celular para usá-lo. Os jogadores podem usar um carregador portátil.",
+                DrainMinutes = "Tempo para a bateria do celular equipado ir de 100% a 0%, mesmo com a tela desligada. Digite um número inteiro de 1 a 10080 minutos.",
+                ChargeMinutes = "Tempo de recarga de 0% a 100%. Digite um número inteiro de 1 a 10080 minutos.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

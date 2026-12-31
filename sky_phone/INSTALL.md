@@ -30,6 +30,8 @@ Run `phonemoney <player ID> <cash|bank> <amount>` in the server console for an o
 
 ## More setup guides
 
+The phone battery is off by default. Before enabling it, [set up the reusable power bank](PHONE_INSTALLATION_IMPORTANT.md#optional-phone-battery) or provide a charging point through the server exports. The standalone inventory has no power bank.
+
 For optional physical cell towers, copy `config/images/radiotowerparts.png` to your inventory's image directory when registering the repair item. Use the existing inventory icon for `lockpick`. [Physical tower item setup](https://www.sky-systems.net/docs/scripts/free-phone/inventory-items#physical-tower-items)
 
 - [Full installation and compatibility](https://www.sky-systems.net/docs/scripts/free-phone/installation)

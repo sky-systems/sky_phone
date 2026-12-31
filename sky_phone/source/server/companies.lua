@@ -1781,33 +1781,32 @@ local function work_context(source)
 end
 
 local function notify_sim(sim_id, event_name, payload)
-    local devices = Bridge.Database.Query([[
-        SELECT d.`imei`, d.`device_name`, settings.`payload` AS `settings`
+    local device = Bridge.Database.Single([[
+        SELECT d.`imei`, d.`device_name`, d.`battery_level`, settings.`payload` AS `settings`
         FROM `sky_phone_devices` d
         LEFT JOIN `sky_phone_device_data` settings
             ON settings.`device_imei` = d.`imei` AND settings.`namespace` = 'settings'
         WHERE d.`sim_id` = ?
     ]], { sim_id })
-    for _, device in ipairs(devices) do
-        for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
-            local target = tonumber(player_source) or player_source
-            if (event_name ~= "sky_phone:messages:new" or SkyPhoneCellular.HasSignal(target))
-                and SkyPhone.FindDeviceSlots(target, device.imei)[1]
-            then
-                local event_payload = {}
-                for key, value in pairs(payload) do
-                    event_payload[key] = value
-                end
-                if event_name == "sky_phone:messages:new" then
-                    event_payload.signalVerified = true
-                end
-                event_payload.device = {
-                    imei = device.imei,
-                    name = device.device_name,
-                    settings = device.settings,
-                }
-                TriggerClientEvent(event_name, target, event_payload)
+    if not device or SkyPhoneBattery.IsEmpty(device) then return end
+    for _, player_source in ipairs(Bridge.Framework.GetPlayers()) do
+        local target = tonumber(player_source) or player_source
+        if (event_name ~= "sky_phone:messages:new" or SkyPhoneCellular.HasSignal(target))
+            and SkyPhone.FindDeviceSlots(target, device.imei)[1]
+        then
+            local event_payload = {}
+            for key, value in pairs(payload) do
+                event_payload[key] = value
             end
+            if event_name == "sky_phone:messages:new" then
+                event_payload.signalVerified = true
+            end
+            event_payload.device = {
+                imei = device.imei,
+                name = device.device_name,
+                settings = device.settings,
+            }
+            TriggerClientEvent(event_name, target, event_payload)
         end
     end
 end
@@ -1818,14 +1817,14 @@ local function notify_source(source, event_name, payload)
         return
     end
     local rows = Bridge.Database.Query([[
-        SELECT d.`device_name`, settings.`payload` AS `settings`
+        SELECT d.`imei`, d.`battery_level`, d.`device_name`, settings.`payload` AS `settings`
         FROM `sky_phone_devices` d
         LEFT JOIN `sky_phone_device_data` settings
             ON settings.`device_imei` = d.`imei` AND settings.`namespace` = 'settings'
         WHERE d.`imei` = ?
         LIMIT 1
     ]], { device.imei })
-    if not rows[1] then
+    if not rows[1] or SkyPhoneBattery.IsEmpty(rows[1]) then
         return
     end
     local event_payload = {}
@@ -3675,6 +3674,7 @@ function SkyPhoneCompanies.SetCallAvailabilityForSource(source, data)
         return { success = false, error = "request_failed" }
     end
     if not device.sim_id then return { success = false, error = "no_sim" } end
+    if SkyPhoneBattery.IsEmpty(device) then return { success = false, error = "battery_empty" } end
     if not SkyPhoneCompanies.CanUseServiceDevice(device) then
         return { success = false, error = "anonymous_sim" }
     end

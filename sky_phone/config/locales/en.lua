@@ -48,6 +48,7 @@ Locales["en"] = {
         unverified = "unverified",
     },
     DeviceErrors = {
+        battery_empty = "The battery is empty. Charge your phone with a power bank.",
         phone_slot_missing = "The used phone could not be identified. Make sure phones are not stacked.",
         phone_stacked = "Phones cannot be stacked.",
         invalid_imei = "This phone has invalid IMEI metadata.",
@@ -65,6 +66,12 @@ Locales["en"] = {
         player_cuffed = "You cannot use your phone while handcuffed.",
         phone_not_owned = "You need a phone item to use the radio.",
         request_cancelled = "The connection was cancelled.",
+    },
+    Battery = {
+        Title = "Battery",
+        Charging = "Your phone is charging.",
+        Stopped = "Charging stopped.",
+        Full = "The battery is fully charged.",
     },
     Payphone = {
         Interact = "Use the payphone.",
@@ -102,6 +109,19 @@ Locales["en"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Battery",
+            labels = {
+                Enabled = "Enable battery drain",
+                DrainMinutes = "Battery life (minutes)",
+                ChargeMinutes = "Charging time (minutes)",
+            },
+            help = {
+                Enabled = "At 0% the phone is unavailable until recharged. Players can use a power bank to charge it.",
+                DrainMinutes = "Time from full to empty while equipped, even with the screen off. Enter 1–10080 whole minutes.",
+                ChargeMinutes = "Time from empty to full. Enter 1–10080 whole minutes.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             actionNeedsSignal = "No signal. Move within range of a cell tower.",

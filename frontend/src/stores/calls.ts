@@ -310,6 +310,7 @@ export const useCallsStore = defineStore('calls', () => {
   }
 
   function applyCallState(call: PhoneCall): void {
+    if (phone.batteryEmpty) return
     activeCall.value = call
     if (!['ringing', 'connected'].includes(call.state)) {
       window.setTimeout(() => {

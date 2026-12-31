@@ -462,6 +462,7 @@ function configuratorSectionLabel(section: {
   label: string
 }): string {
   if (section.id === 'config:general') return t('configurator.general.title')
+  if (section.id === 'config:Battery') return phone.t('Battery.group')
   if (section.id === 'config:CellTowers') return phone.t('Cellular.group')
   if (section.id === 'config:Knoway') return phone.t('Apps.knoway.name')
   if (section.id === 'config:Realtime') return phone.t('Realtime.settingsGroup')
@@ -485,6 +486,9 @@ function configuratorDescription(
   label?: string,
 ): string {
   if (path === 'Apps.knoway') return t('configurator.knowayHelp.enabled')
+  if (path.startsWith('Battery.')) {
+    return phone.t(`Battery.help.${path.split('.').at(-1)}`)
+  }
   if (path === 'Knoway' || path.startsWith('Knoway.')) {
     return t(`configurator.knowayHelp.${path.split('.').at(-1)}`)
   }
@@ -552,6 +556,11 @@ const configuratorEditorLabels = computed<AdminConfigEditorLabels>(() => ({
       'RefundTechnicalFailure',
     ].map((key) => [`Knoway.${key}`, t(`configurator.knowayLabels.${key}`)]),
     ['Apps.skypic', phone.t('Apps.skypic.name')],
+    ['Battery', phone.t('Battery.group')],
+    ...['Enabled', 'DrainMinutes', 'ChargeMinutes'].map((key) => [
+      `Battery.${key}`,
+      phone.t(`Battery.labels.${key}`),
+    ]),
     ['CellTowers', phone.t('Cellular.group')],
     ['Phone.DisabledControls', t('configurator.phoneDisabledControlsLabel')],
     [

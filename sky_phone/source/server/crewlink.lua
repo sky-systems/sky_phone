@@ -152,6 +152,9 @@ local function background_profile(source)
     if not device or not device.accountId then
         return nil, { success = false, error = "not_authenticated" }
     end
+    if Config.Battery.Enabled and not SkyPhoneBattery.CanUse(source, device.imei) then
+        return nil, { success = false, error = "battery_empty" }
+    end
     local profile, error_response = profile_for_device(device.imei)
     if profile and profile.account_id ~= device.accountId then
         return nil, { success = false, error = "not_authenticated" }

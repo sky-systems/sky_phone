@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {
   BatteryCharging,
+  BatteryFull,
+  BatteryLow,
+  BatteryMedium,
   Cloud,
   CloudFog,
   CloudLightning,
@@ -23,6 +26,11 @@ import { useWeatherStore } from '@/stores/weather'
 import type { WeatherConditionId } from '@/types/weather'
 
 const phone = usePhoneStore()
+const batteryIcon = computed(() => {
+  if (!phone.battery.enabled || phone.battery.charging) return BatteryCharging
+  if (phone.battery.level <= 20) return BatteryLow
+  return phone.battery.level <= 70 ? BatteryMedium : BatteryFull
+})
 const account = useAccountStore()
 const calendar = useCalendarStore()
 const weather = useWeatherStore()
@@ -137,8 +145,8 @@ onBeforeUnmount(() => {
         <small>{{ calendarEventLabel }}</small>
       </button>
       <article class="widget widget--battery">
-        <BatteryCharging :size="25" aria-hidden="true" />
-        <strong>78%</strong>
+        <component :is="batteryIcon" :size="25" aria-hidden="true" />
+        <strong>{{ phone.battery.enabled ? phone.battery.level : 78 }}%</strong>
         <small>{{ phone.t('Home.widgets.battery.label') }}</small>
       </article>
     </div>

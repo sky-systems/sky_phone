@@ -33,6 +33,7 @@ Locales["nl"] = {
         unverified = "niet geverifieerd",
     },
     DeviceErrors = {
+        battery_empty = "De batterij is leeg. Laad je telefoon op met een powerbank.",
         phone_slot_missing = "De gebruikte telefoon kon niet worden geïdentificeerd. Zorg ervoor dat telefoons niet op elkaar gestapeld zijn.",
         phone_stacked = "Telefoons mogen niet op elkaar gestapeld worden.",
         invalid_imei = "Deze telefoon heeft ongeldige IMEI-metadata.",
@@ -50,6 +51,12 @@ Locales["nl"] = {
         player_cuffed = "Je kunt je telefoon niet gebruiken als je geboeid bent.",
         phone_not_owned = "Je hebt een telefoon nodig om de radio te gebruiken.",
         request_cancelled = "De verbinding is geannuleerd.",
+    },
+    Battery = {
+        Title = "Batterij",
+        Charging = "Je telefoon wordt opgeladen.",
+        Stopped = "Het opladen is gestopt.",
+        Full = "De batterij is helemaal opgeladen.",
     },
     Payphone = {
         Interact = "Gebruik de openbare telefoon.",
@@ -87,6 +94,19 @@ Locales["nl"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Batterij",
+            labels = {
+                Enabled = "Batterijverbruik inschakelen",
+                DrainMinutes = "Batterijduur (minuten)",
+                ChargeMinutes = "Oplaadtijd (minuten)",
+            },
+            help = {
+                Enabled = "Bij 0% kun je de telefoon pas na het opladen weer gebruiken. Spelers kunnen hiervoor een powerbank gebruiken.",
+                DrainMinutes = "Tijd van vol naar leeg zolang de telefoon is uitgerust, ook met het scherm uit. Voer 1 tot 10080 hele minuten in.",
+                ChargeMinutes = "Tijd van leeg naar vol. Voer 1 tot 10080 hele minuten in.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

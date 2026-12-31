@@ -312,7 +312,18 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
   }
 
+  function clearActivePreviews(): void {
+    for (const notification of queue.value) deactivate(notification.id)
+    queue.value = []
+    if (phone.battery.imei) hideDevicePreview(phone.battery.imei)
+  }
+
   function show(input: PhoneNotificationInput): string | null {
+    if (
+      phone.batteryEmpty &&
+      (!input.device || input.device.imei === phone.battery.imei)
+    )
+      return null
     // Delivered SMS already passed the server's current reception check.
     if (
       !input.signalVerified &&
@@ -371,6 +382,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
   return {
     current,
     clearLockScreen,
+    clearActivePreviews,
     devicePreviews,
     dismiss,
     dismissCurrent,

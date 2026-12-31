@@ -33,6 +33,7 @@ Locales["fi"] = {
         unverified = "vahvistamaton",
     },
     DeviceErrors = {
+        battery_empty = "Akku on tyhjä. Lataa puhelin varavirtalähteellä.",
         phone_slot_missing = "Käytettyä puhelinta ei voitu tunnistaa. Varmista, etteivät puhelimet ole päällekkäin.",
         phone_stacked = "Puhelimia ei saa pinota päällekkäin.",
         invalid_imei = "Tässä puhelimessa on virheelliset IMEI-metatiedot.",
@@ -50,6 +51,12 @@ Locales["fi"] = {
         player_cuffed = "Et voi käyttää puhelinta käsiraudoissa.",
         phone_not_owned = "Tarvitset puhelimen radion käyttämiseen.",
         request_cancelled = "Yhteys peruutettiin.",
+    },
+    Battery = {
+        Title = "Akku",
+        Charging = "Puhelin latautuu.",
+        Stopped = "Lataus keskeytyi.",
+        Full = "Akku on täynnä.",
     },
     Payphone = {
         Interact = "Käytä julkista puhelinta.",
@@ -87,6 +94,19 @@ Locales["fi"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Akku",
+            labels = {
+                Enabled = "Ota akun kuluminen käyttöön",
+                DrainMinutes = "Akun kesto (minuuttia)",
+                ChargeMinutes = "Latausaika (minuuttia)",
+            },
+            help = {
+                Enabled = "Kun akku on tyhjä, puhelinta ei voi käyttää ennen lataamista. Pelaajat voivat käyttää varavirtalähdettä.",
+                DrainMinutes = "Aika täydestä tyhjäksi, kun puhelin on varustettuna, myös näytön ollessa pois päältä. Anna 1–10080 minuuttia kokonaislukuna.",
+                ChargeMinutes = "Aika tyhjästä täyteen. Anna 1–10080 minuuttia kokonaislukuna.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",

@@ -33,6 +33,7 @@ Locales["pl"] = {
         unverified = "nieweryfikowany",
     },
     DeviceErrors = {
+        battery_empty = "Bateria jest rozładowana. Naładuj telefon za pomocą powerbanku.",
         phone_slot_missing = "Używanego telefonu nie można było zidentyfikować. Upewnij się, że telefony nie są nałożone na siebie.",
         phone_stacked = "Telefony nie mogą być nałożone na siebie.",
         invalid_imei = "Ten telefon ma nieprawidłowe metadane IMEI.",
@@ -50,6 +51,12 @@ Locales["pl"] = {
         player_cuffed = "Nie możesz używać telefonu w kajdankach.",
         phone_not_owned = "Potrzebujesz telefonu, aby używać radia.",
         request_cancelled = "Połączenie zostało anulowane.",
+    },
+    Battery = {
+        Title = "Bateria",
+        Charging = "Telefon się ładuje.",
+        Stopped = "Ładowanie zostało przerwane.",
+        Full = "Bateria jest w pełni naładowana.",
     },
     Payphone = {
         Interact = "Użyj automatu telefonicznego.",
@@ -87,6 +94,19 @@ Locales["pl"] = {
         },
     },
     Nui = {
+        Battery = {
+            group = "Bateria",
+            labels = {
+                Enabled = "Włącz zużycie baterii",
+                DrainMinutes = "Czas pracy baterii (minuty)",
+                ChargeMinutes = "Czas ładowania (minuty)",
+            },
+            help = {
+                Enabled = "Przy 0% nie można używać telefonu, dopóki nie zostanie naładowany. Gracze mogą użyć powerbanku.",
+                DrainMinutes = "Czas od pełnego naładowania do rozładowania wyposażonego telefonu, także przy wyłączonym ekranie. Podaj pełne minuty od 1 do 10080.",
+                ChargeMinutes = "Czas ładowania od 0 do 100%. Podaj pełne minuty od 1 do 10080.",
+            },
+        },
         Cellular = {
             noSignal = "No signal",
             onlineRequired = "This app needs mobile reception. Move into a cell tower's coverage area.",
